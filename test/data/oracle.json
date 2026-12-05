@@ -1,0 +1,9635 @@
+{
+"!-": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"!-~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"!/": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"!/~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"!=": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"!=~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"%": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"%~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"&": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"&&": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"*": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"*~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"+": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"+=~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"+~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"-": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"-~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"/": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"/~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"2d.wave~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"<": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"<<": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"<=": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"<=~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"<~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"==": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"==~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+">": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+">=": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+">=~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+">>": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+">~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"abs": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"absolutepath": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"abs~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"accum": {
+"ins": [
+[
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"acos": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"acosh": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"acosh~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"acos~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"adoutput~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"adsr~": {
+"ins": [
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"MAny",
+"MAny"
+]
+},
+"adstatus": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"allpass~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"amxd~": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"anal": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"append": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.change": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.compare": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.concat": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.deserialize": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.every": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.expr": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.fill": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.filter": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.flatten": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.foreach": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.frombuffer": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.group": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.index": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.indexmap": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.indexof": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.insert": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.iter": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.join": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.length": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.map": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.max": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.mean": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.median": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.min": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.mode": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.pop": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.push": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.random": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.reduce": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.regexp": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.remove": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.replace": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.reverse": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.rotate": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.routepass": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.scramble": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.sect": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.shift": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.slice": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.some": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.sort": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"array.split": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.stddev": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.stream": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.subarray": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.thin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.tobuffer": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.tolist": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.tostring": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.tosymbol": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.tuplewise": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"array.union": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.unique": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.unshift": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"array.wrap": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"asin": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"asinh": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"asinh~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"asin~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"atan": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"atan2": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"atan2~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"atanh": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"atanh~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"atan~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"atodb": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat"
+]
+},
+"atodb~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"atoi": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"attrui": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"autopattr": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"average~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"avg~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MFloat"
+]
+},
+"bag": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"bendin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"bendout": {
+"ins": [
+[],
+[]
+],
+"outs": []
+},
+"bgcolor": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[]
+],
+"outs": []
+},
+"biquad~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"bitand~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"bitnot~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"bitor~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"bitsafe~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"bitshift~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"bitxor~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"bline": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"bondo": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"borax": {
+"ins": [
+[
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"bucket": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"buddy": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"buffer~": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"buffir~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"button": {
+"ins": [
+[]
+],
+"outs": [
+"Bang"
+]
+},
+"capture": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"capture~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": []
+},
+"cartopol": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"cartopol~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"cascade~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"change": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"change~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"chooser": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"chucker~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"click~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"clip": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"clip~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"clocker": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"closebang": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"Bang"
+]
+},
+"coll": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"coll.codebox": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"colorpicker": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"comb~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"conformpath": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MInt"
+]
+},
+"console": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MInt"
+]
+},
+"cos": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"cosh": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"cosh~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"cosx~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"cos~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"counter": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MInt",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"count~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"cpuclock": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"crosspatch": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"cross~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"ctlin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"ctlout": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": []
+},
+"curve~": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"cverb~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"cycle": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"cycle~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"date": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"dbtoa": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat"
+]
+},
+"dbtoa~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"ddg.mono": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MInt",
+"MInt"
+]
+},
+"decide": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"decode": {
+"ins": [
+[
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"defer": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"deferlow": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"degrade~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"delay": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Bang"
+]
+},
+"delay~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"deltaclip~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"delta~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"detonate": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"dial": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"dialog": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"dict": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"dict.codebox": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"dict.compare": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"dict.deserialize": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"dict.group": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"dict.iter": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"dict.join": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"dict.print": {
+"ins": [
+[]
+],
+"outs": []
+},
+"dict.route": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"dict.serialize": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"dict.slice": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"dict.strip": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"dict.unpack": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"downsamp~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"dropfile": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"drunk": {
+"ins": [
+[
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MInt"
+]
+},
+"dspstate~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"dspstress~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": []
+},
+"dsptime~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"edge~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Bang",
+"Bang"
+]
+},
+"error": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"ezadc~": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"ezdac~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": []
+},
+"fbinshift~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"fffb~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"fftinfo~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MInt",
+"MInt",
+"MInt",
+"MInt"
+]
+},
+"fftin~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"fftout~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": []
+},
+"fft~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"filedate": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"filein": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"filepath": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"filewatch": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"filtercoeff~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"filterdesign": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"filterdetail": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"filtergraph~": {
+"ins": [
+[],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat",
+"MAny",
+"MInt"
+]
+},
+"float": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"flonum": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat",
+"MAny"
+]
+},
+"flush": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"folder": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"follow": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"fontlist": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"forward": {
+"ins": [
+[]
+],
+"outs": []
+},
+"fpic": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"frameaccum~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"frameaverage~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"framedelta~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"framesmooth~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"framesnap~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"frame~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"freebang": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"Bang"
+]
+},
+"freqshift~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"fromsymbol": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"fswap": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"ftom": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"ftom~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"funbuff": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"function": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"fzero~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MFloat",
+"MFloat",
+"Bang"
+]
+},
+"gain~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"gamepad": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"gate~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"gen.codebox": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"gen.codebox~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"gestalt": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"getattr": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"gizmo~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"grab": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"gridmeter~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"gswitch": {
+"ins": [
+[],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"gswitch2": {
+"ins": [
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"hi": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"hid": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"hilbert~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"hint": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": []
+},
+"histo": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"hover": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"ifft~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"imovie": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"in": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"incdec": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"index~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"info~": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"int": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"in~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"ioscbank~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"itable": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"iter": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"itoa": {
+"ins": [
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.3m": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.alphablend": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.altern": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.ameba": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.anim.drive": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.anim.node": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.anim.path": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.argb2ayuv": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.argb2grgb": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.argb2uyvy": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.avc": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.avg4": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.axis2quat": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.ayuv2argb": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.ayuv2luma": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.ayuv2uyvy": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.bfg": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.brass": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.brcosa": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.bsort": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.buffer~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.catch~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.cellblock": {
+"ins": [
+[
+"MFloat",
+"MInt"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.change": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.charmap": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.chromakey": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.clip": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.coerce": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.colorspace": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.concat": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.convolve": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.conway": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.cycle": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.demultiplex": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.desktop": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.dimmap": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.dimop": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.displays": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.dx.grab": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.dx.videoout": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.eclipse": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.euler2quat": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.expr": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.fastblur": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.fft": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.fill": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.findbounds": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.fluoride": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.fprint": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.fpsgui": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.freeframe": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gen.codebox": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gencoord": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.asyncread": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.bfg": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.camera": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.cornerpin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.cubemap": {
+"ins": [
+[],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.graph": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.gridshape": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.handle": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.isosurf": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.light": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.gl.lua": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.material": {
+"ins": [
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.mesh": {
+"ins": [
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.model": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.node": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.gl.nurbs": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.pass": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.gl.path": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.physdraw": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.gl.picker": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.pix.codebox": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.plato": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.render": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.shader": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.sketch": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.skybox": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.slab": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.text": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.texture": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.videoplane": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gl.volume": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.glop": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.grab": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.gradient": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.grgb2argb": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.hatch": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.hello": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.histogram": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.hsl2rgb": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.hue": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.iter": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.keyscreen": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.la.determinant": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.la.diagproduct": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.la.inverse": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.la.mult": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.la.trace": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.la.uppertri": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.lcd": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.linden": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.luma2ayuv": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.luma2uyvy": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.lumakey": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.map": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.matrix": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.matrixinfo": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.matrixset": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.mgraphics": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.movie": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.multiplex": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.mxform2d": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.net.recv": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.net.send": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.noise": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.normalize": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.obref": {
+"ins": [
+[]
+],
+"outs": []
+},
+"jit.op": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.openexr": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.p.bounds": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.p.shiva": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.p.vishnu": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.pack": {
+"ins": [
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.path": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.peek~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"jit.phys.6dof": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.phys.barslide": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.phys.body": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.phys.conetwist": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.phys.ghost": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.phys.hinge": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.phys.multiple": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.phys.picker": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.phys.point2point": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.phys.world": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.pix.codebox": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.planeop": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.playlist": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.plume": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.plur": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.poke~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jit.print": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.proxy": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.pwindow": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.pworld": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.qball": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.qfaker": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.qt.grab": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.qt.movie": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.qt.record": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.qt.videoout": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.quat": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.quat2axis": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.quat2euler": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.record": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.release~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"jit.repos": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.resamp": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.reverse": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.rgb2hsl": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.rgb2luma": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.robcross": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.rota": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.roy": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.rubix": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.scalebias": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.scanoffset": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.scanslide": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.scanwrap": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.scope": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.shade": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.slide": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.sobel": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.spill": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.split": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.sprinkle": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.str.fromsymbol": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.str.op": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.str.regexp": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.str.tosymbol": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.streak": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.submatrix": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.textfile": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.thin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.tiffany": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.traffic": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.transpose": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.turtle": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.uldl": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.unpack": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.uyvy2argb": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.uyvy2ayuv": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.uyvy2luma": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.vcr": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.wake": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.web": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.web~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"jit.window": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jit.world": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"jit.xfade": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"jstrigger": {
+"ins": [
+[]
+],
+"outs": []
+},
+"jweb": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"jweb~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"kink~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"kslider": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MInt",
+"MInt"
+]
+},
+"lcd": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"led": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"levelmeter~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"line": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"Bang"
+]
+},
+"line~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"listbox": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"listfunnel": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"live.arrows": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"live.banks": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"live.button": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"live.colors": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"live.comment": {
+"ins": [
+[]
+],
+"outs": []
+},
+"live.dial": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat",
+"MFloat"
+]
+},
+"live.drop": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"live.gain~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"MFloat",
+"MFloat",
+"MAny"
+]
+},
+"live.grid": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.line": {
+"ins": [
+[]
+],
+"outs": []
+},
+"live.map": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.menu": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.meter~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"MFloat",
+"MInt"
+]
+},
+"live.miditool.in": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.modulate~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"live.numbox": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat",
+"MFloat"
+]
+},
+"live.push": {
+"ins": [
+[]
+],
+"outs": []
+},
+"live.routing": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.slider": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat",
+"MFloat"
+]
+},
+"live.step": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MInt"
+]
+},
+"live.tab": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.text": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"live.thisdevice": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"live.toggle": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MInt"
+]
+},
+"loadbang": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"Bang"
+]
+},
+"loadmess": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"log~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"lookup~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"lores~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"loudness~": {
+"ins": [
+[]
+],
+"outs": [
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat"
+]
+},
+"makenote": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"match": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"matrix": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt",
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"matrixctrl": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"maximum": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"maximum~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"maxurl": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"mcs.2d.wave~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.amxd~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"mcs.fffb~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.gate~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.gen~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"mcs.groove~": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"mcs.limi~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.matrix~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"MAny"
+]
+},
+"mcs.play~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"mcs.poly~": {
+"ins": [
+[]
+],
+"outs": []
+},
+"mcs.selector~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.sig~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.tapout~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"mcs.vst~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"mcs.wave~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"mean": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat",
+"MInt"
+]
+},
+"menubar": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"messageview": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"meter~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"metro": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Bang"
+]
+},
+"midiflush": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"midiformat": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"midiin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"midiinfo": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"midiout": {
+"ins": [
+[]
+],
+"outs": []
+},
+"midiparse": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"midiselect": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"minimum": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"minimum~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"minmax~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"MFloat",
+"MFloat"
+]
+},
+"modifiers": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"mousefilter": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"mousestate": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"movie": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"mpeconfig": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"mpeformat": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"mpeparse": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"mstosamps~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"MFloat"
+]
+},
+"mtof": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MFloat"
+]
+},
+"mtof~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"mtr": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"multirange": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"multislider": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MFloat"
+]
+},
+"mute~": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"next": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"nodes": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"noise~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"normalize~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"notein": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"noteout": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": []
+},
+"nrpnin": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"nrpnout": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"nslider": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"number": {
+"ins": [
+[]
+],
+"outs": [
+"MInt",
+"MAny"
+]
+},
+"number~": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"Signal",
+"MFloat"
+]
+},
+"numkey": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"offer": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"omx.4band~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"MAny",
+"MAny"
+]
+},
+"omx.5band~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"MAny",
+"MAny"
+]
+},
+"omx.comp~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"MAny",
+"MAny"
+]
+},
+"omx.peaklim~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"MAny",
+"MAny"
+]
+},
+"onebang": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"Bang",
+"Bang"
+]
+},
+"onecopy": {
+"ins": [
+[]
+],
+"outs": []
+},
+"onepole~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"opendialog": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"osc.codebox": {
+"ins": [
+[]
+],
+"outs": []
+},
+"osc.packet": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"oscbank~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"out": {
+"ins": [
+[]
+],
+"outs": []
+},
+"out~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": []
+},
+"overdrive~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"panel": {
+"ins": [
+[]
+],
+"outs": []
+},
+"param": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"param.osc": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"paraminspector": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"pass~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"past": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"patcherargs": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"pattr": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"pattrforward": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"pattrhub": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"pattrmarker": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"pattrstorage": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"pcontrol": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"peak": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"peakamp~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat"
+]
+},
+"peek~": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"pfft~": {
+"ins": [
+[]
+],
+"outs": []
+},
+"pgmin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"pgmout": {
+"ins": [
+[],
+[]
+],
+"outs": []
+},
+"phasegroove~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"phaseshift~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"phasor~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"pictctrl": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"pictslider": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"pink~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"pitchshift~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"playbar": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"playlist~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"MAny"
+]
+},
+"play~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"plot~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"plugin~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"plugout~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"plugphasor~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"MAny"
+]
+},
+"plugreceive~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"plugsend~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": []
+},
+"plugsync~": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MInt",
+"MInt",
+"MInt",
+"MFloat",
+"MAny",
+"MFloat",
+"MFloat",
+"MInt",
+"MInt"
+]
+},
+"poke~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"poltocar": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"poltocar~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"poly": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"polybuffer~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"polyin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"polyout": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": []
+},
+"pong": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MFloat"
+]
+},
+"pong~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"pow": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"pow~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"prepend": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"preset": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"print": {
+"ins": [
+[]
+],
+"outs": []
+},
+"prob": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"pv": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"qlim": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"qlist": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"qmetro": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Bang"
+]
+},
+"quickthresh": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"radiogroup": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"rampsmooth~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"ramp~": {
+"ins": [
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"random": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MInt"
+]
+},
+"rand~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"rate~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"receive": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"receive~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"rect~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"regexp": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"relativepath": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"repl": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"reson~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"retune~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"MAny"
+]
+},
+"round": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"round~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"router": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"rpnin": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"rpnout": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"rslider": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"rtin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"sah~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"sampstoms~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"MFloat"
+]
+},
+"sash~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"savebang": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"savedialog": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"saw~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"scale": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"scale~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"schedule": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"scope~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": []
+},
+"screensize": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"send": {
+"ins": [
+[]
+],
+"outs": []
+},
+"send~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": []
+},
+"seq": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"seq~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"serial": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"setclock": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"sfinfo~": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"sfizz~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"sflist~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"sfrecord~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"shape~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"sig~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"sin": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"sinh": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"sinh~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"sinx~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"slide": {
+"ins": [
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat"
+]
+},
+"slider": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"slide~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"snapshot~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MFloat"
+]
+},
+"snowfall~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"spectroscope~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"speedlim": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"spell": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"spike~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+],
+[]
+],
+"outs": [
+"MFloat"
+]
+},
+"split": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"sqrt": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"sqrt~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"standalone": {
+"ins": [
+[]
+],
+"outs": []
+},
+"stash~": {
+"ins": [
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"stepcounter": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"stepcounter~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"stepdiv~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"stepfun~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"stretch~": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"string": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"string.append": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.bytes": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.change": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"string.compare": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.concat": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.contains": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.endswith": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.frombytes": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.fromsymlist": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.fromutf8": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.index": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"string.indexof": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.iter": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.length": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.prepend": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.regexp": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"string.remove": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.replace": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.replaceall": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.reverse": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.rotate": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.slice": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.split": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"string.sprintf": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.startswith": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.substring": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.toarray": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.tolist": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.tolower": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.tosymbol": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.toupper": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.trim": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.trimend": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.trimstart": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.utf8": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"string.withpass": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"stripnote": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"strippath": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"stutter~": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"subdiv~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"MInt"
+]
+},
+"substitute": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"suckah": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt",
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"suspend": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"sustain": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"svf~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"swap": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"swatch": {
+"ins": [
+[
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"swing~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"MInt"
+]
+},
+"sync~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"sysexin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"tab": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"tabcontroller": {
+"ins": [
+[]
+],
+"outs": []
+},
+"table": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"table~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"tan": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"tanh": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"tanh~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"tanx~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"tapin~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"MAny"
+]
+},
+"tapout~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"techno~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"teeth~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"tempo": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[]
+],
+"outs": [
+"MInt"
+]
+},
+"text": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"text.codebox": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"textbox": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"textbutton": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"textedit": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"themecolor": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"thisobject": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"thispatcher": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"thispoly~": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"threadcheck": {
+"ins": [
+[]
+],
+"outs": [
+"Bang",
+"Bang",
+"Bang",
+"Bang"
+]
+},
+"thresh": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"thresh~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"timepoint": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"timer": {
+"ins": [
+[
+"MFloat",
+"MInt",
+"Signal"
+],
+[]
+],
+"outs": [
+"MFloat",
+"MAny"
+]
+},
+"togedge": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"toggle": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MInt"
+]
+},
+"tosymbol": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"touchin": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"touchout": {
+"ins": [
+[],
+[]
+],
+"outs": []
+},
+"train~": {
+"ins": [
+[],
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"translate": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"transport": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"trapezoid~": {
+"ins": [
+[
+"Bang"
+],
+[],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"triangle~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"tri~": {
+"ins": [
+[
+"Bang"
+],
+[
+"Bang"
+],
+[
+"Bang"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"trough": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"trunc~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"twist~": {
+"ins": [
+[
+"Bang"
+],
+[]
+],
+"outs": [
+"Signal"
+]
+},
+"typeroute~": {
+"ins": [
+[]
+],
+"outs": [
+"Signal",
+"Bang",
+"MInt",
+"MFloat",
+"MAny",
+"MAny"
+]
+},
+"ubutton": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"udpreceive": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"udpsend": {
+"ins": [
+[]
+],
+"outs": []
+},
+"umenu": {
+"ins": [
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"universal": {
+"ins": [
+[]
+],
+"outs": []
+},
+"updown~": {
+"ins": [
+[
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"urn": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MInt",
+"Bang"
+]
+},
+"uzi": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"Bang",
+"Bang",
+"MInt"
+]
+},
+"v8": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"v8.codebox": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"v8ui": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"value": {
+"ins": [
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"vdp": {
+"ins": [
+[
+"Bang",
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"vectral~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+],
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal"
+]
+},
+"vstscan": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"vst~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"waveform~": {
+"ins": [
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat",
+"MFloat"
+]
+},
+"what~": {
+"ins": [
+[
+"Bang"
+]
+],
+"outs": [
+"Signal",
+"MInt"
+]
+},
+"when": {
+"ins": [
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"where~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"xbendin": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"xbendout": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"xctlin": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"xctlout": {
+"ins": [
+[
+"Signal"
+],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"xmidiin": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"xnotein": {
+"ins": [
+[
+"Bang",
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny",
+"MAny",
+"MAny"
+]
+},
+"xnoteout": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"zerox~": {
+"ins": [
+[
+"Bang",
+"MFloat",
+"MInt"
+]
+],
+"outs": [
+"Signal",
+"Signal"
+]
+},
+"zigzag~": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"Signal",
+"Signal",
+"Signal",
+"Signal"
+]
+},
+"zl": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.change": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MInt"
+]
+},
+"zl.compare": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MInt",
+"MAny"
+]
+},
+"zl.delace": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.ecils": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.filter": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.group": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.indexmap": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.iter": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.join": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.lace": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.len": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MInt",
+"MAny"
+]
+},
+"zl.lookup": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.median": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MFloat",
+"MAny"
+]
+},
+"zl.mth": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.nth": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.queue": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MInt"
+]
+},
+"zl.reg": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.rev": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.rot": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.scramble": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.sect": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"Bang"
+]
+},
+"zl.slice": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.sort": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.stack": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MInt"
+]
+},
+"zl.stream": {
+"ins": [
+[],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MInt"
+]
+},
+"zl.sub": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MInt",
+"MInt"
+]
+},
+"zl.sum": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MFloat",
+"MAny"
+]
+},
+"zl.swap": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.thin": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.union": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zl.unique": {
+"ins": [
+[],
+[]
+],
+"outs": [
+"MAny",
+"MAny"
+]
+},
+"zmap": {
+"ins": [
+[
+"Signal"
+],
+[],
+[],
+[],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"zplane~": {
+"ins": [
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+],
+[
+"Signal"
+]
+],
+"outs": [
+"MAny",
+"MFloat",
+"MFloat",
+"MFloat"
+]
+},
+"|": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+},
+"||": {
+"ins": [
+[
+"Signal"
+],
+[]
+],
+"outs": [
+"MAny"
+]
+}
+}

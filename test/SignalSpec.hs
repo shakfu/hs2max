@@ -1,0 +1,164 @@
+module SignalSpec (spec) where
+
+import Control.Monad (forM_)
+import Data.Aeson
+import Data.Char (isAlphaNum)
+import Data.Aeson.KeyMap qualified as KM
+import Data.List (isPrefixOf)
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Text.IO qualified as T
+import MaxGen
+import MaxGen.Demo (voice)
+import MaxGen.Demo qualified as Demo
+import MaxGen.Objects qualified as O
+import MaxGen.Py2Max qualified as Py
+import MaxGen.Signal qualified as S
+import System.Directory (createDirectoryIfMissing)
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode (..))
+import System.FilePath ((</>))
+import System.Process (readProcessWithExitCode)
+import Test.Hspec
+
+-- | The code of the single gen box a patch builds, with \n line ends.
+genOf :: (forall s. Patch s ()) -> Text
+genOf p = case [c | b <- patBoxes (unMaxPat (build p)), Just (String c) <- [KM.lookup "code" (boxAttrs b)]] of
+  [c] -> T.replace "\r\n" "\n" c
+  cs -> error ("expected one gen box, got " <> show (length cs))
+
+-- | Box texts and cords inside the single msp subpatcher a patch builds.
+mspOf :: (forall s. Patch s ()) -> ([Maybe Text], [(Text, Int, Text, Int)])
+mspOf p = case [q | b <- patBoxes (unMaxPat (build p)), Just v <- [KM.lookup "patcher" (boxAttrs b)], Success q <- [fromJSON v]] of
+  [q] -> ([boxText x | x <- patBoxes q], [(unBoxId a, i, unBoxId c, j) | Patchline (a, i) (c, j) _ <- patLines q])
+  qs -> error ("expected one subpatcher, got " <> show (length qs))
+
+gen1 :: (Sig l 'Signal -> Sig l 'Signal) -> Patch s ()
+gen1 f = () <$ gen @'[ 'Signal] (\(x :& HNil) -> f x :& HNil)
+
+msp1 :: (Sig 'NoLoop 'Signal -> Sig 'NoLoop 'Signal) -> Patch s ()
+msp1 f = () <$ msp @"m" @'[ 'Signal] (\(x :& HNil) -> f x :& HNil)
+
+count :: Text -> Text -> Int
+count needle = subtract 1 . length . T.splitOn needle
+
+spec :: Spec
+spec = do
+  describe "gen backend" $ do
+    it "writes one statement per operation" $
+      genOf (gen1 (\x -> S.cycle x * 0.2)) `shouldBe` "v1 = cycle(in1);\nv3 = v1 * 0.2;\nout1 = v3;\n"
+    it "merges equal subexpressions" $
+      count "cycle(" (genOf (gen1 (\x -> S.cycle x + S.cycle x))) `shouldBe` 1
+    it "keeps one generator per noise label" $ do
+      count "noise()" (genOf (gen1 (\_ -> let n = S.noise "a" in n + n))) `shouldBe` 1
+      count "noise()" (genOf (gen1 (\_ -> S.noise "a" + S.noise "b"))) `shouldBe` 2
+    it "folds constant subexpressions" $
+      genOf (gen1 (\_ -> S.mtof 69 * 2)) `shouldBe` "out1 = 880;\nunused_in1 = in1;\n"
+    it "compiles a loop to a History" $
+      genOf (gen1 (\x -> feedback (\y -> x * 0.1 + y * 0.9)))
+        `shouldBe` "History h1;\nv2 = in1 * 0.1;\nv5 = h1 * 0.9;\nv6 = v2 + v5;\nh1 = v6;\nout1 = v6;\n"
+    it "names nested and sibling loops apart" $ do
+      let lp a x = feedback (\y -> x * a + y * (1 - a))
+          code = genOf (gen1 (\x -> lp 0.5 (lp 0.1 x) + lp 0.2 x))
+      [count ("History h" <> T.pack (show k) <> ";") code | k <- [1 .. 4 :: Int]] `shouldBe` [1, 1, 1, 0]
+    it "keeps an unused input's inlet" $
+      genOf (() <$ gen @'[ 'Signal, 'Signal] (\(a :& _ :& HNil) -> a :& HNil))
+        `shouldBe` "out1 = in1;\nunused_in2 = in2;\n"
+    it "declares a port per input and output" $ do
+      let [b] = patBoxes (unMaxPat (build (() <$ gen @'[ 'Signal, 'Signal] (\(a :& b' :& HNil) -> a * b' :& a + b' :& voice a :& HNil))))
+      (boxMaxclass b, boxInlets b, boxOutlets b) `shouldBe` ("gen.codebox~", 2, 3)
+
+  describe "README" $ do
+    it "shows the gen code the demo emits" $ do
+      readme <- T.readFile "README.md"
+      let (_, rest) = T.breakOn "The codebox holds:\n\n```\n" readme
+          block = fst (T.breakOn "```" (T.drop (T.length "The codebox holds:\n\n```\n") rest))
+      block `shouldBe` genOf (() <$ Demo.synth)
+    it "shows the demo's definitions verbatim" $ do
+      readme <- T.readFile "README.md"
+      demo <- T.readFile "src/MaxGen/Demo.hs"
+      let defs = snd (T.breakOn "-- Two detuned" demo)
+      (T.null defs, defs `T.isInfixOf` readme) `shouldBe` (False, True)
+    blocks <- runIO (haskellBlocks <$> T.readFile "README.md")
+    forM_ (zip [1 :: Int ..] blocks) $ \(k, (line, src)) ->
+      it ("compiles Haskell block " <> show k <> " (line " <> show line <> ") with only the stated extensions") $ do
+        createDirectoryIfMissing True (outDir </> "readme")
+        let file = outDir </> "readme" </> ("Block" <> show k <> ".hs")
+        T.writeFile file (asModule src)
+        (code, _, err) <- readProcessWithExitCode "cabal" ["exec", "-v0", "--", "ghc", "-fno-code", "-Werror", file] ""
+        (code, err) `shouldBe` (ExitSuccess, "")
+
+  describe "msp backend" $ do
+    it "turns constant operands into arguments" $
+      fst (mspOf (msp1 (\x -> S.cycle 440 * 0.5 + (1 - x) + 0.25 * x)))
+        `shouldBe` [Nothing, Just "cycle~ 440", Just "*~ 0.5", Just "!-~ 1", Just "+~", Just "*~ 0.25", Just "+~", Nothing]
+    it "wires two signal operands to both inlets" $
+      mspOf (msp1 (\x -> x / S.phasor x))
+        `shouldBe` ( [Nothing, Just "phasor~", Just "/~", Nothing]
+                   , [("obj-1", 0, "obj-2", 0), ("obj-1", 0, "obj-3", 0), ("obj-2", 0, "obj-3", 1), ("obj-3", 0, "obj-4", 0)]
+                   )
+    it "gives clip~ its bounds as arguments" $
+      fst (mspOf (msp1 (S.clip (-1) 1))) `shouldBe` [Nothing, Just "clip~ -1 1", Nothing]
+    it "makes a sig~ for a constant that feeds a cord" $
+      fst (mspOf (msp1 (const 0.25))) `shouldBe` [Nothing, Nothing, Just "sig~ 0.25"]
+    it "shares a reused expression as one box" $
+      count "cycle~" (T.unwords [t | Just t <- fst (mspOf (msp1 (\x -> let v = voice x in v + v * 0.5)))]) `shouldBe` 2
+
+  describe "py2max" $ do
+    py <- runIO (fmap (Py.Py2Max . words) <$> lookupEnv "MAXGEN_PY2MAX")
+    it "validates a patch mixing control, gen and msp" $ case py of
+      Nothing -> pendingWith "set MAXGEN_PY2MAX (make test does)"
+      Just p -> do
+        let tmp = outDir
+        createDirectoryIfMissing True tmp
+        let pat = tmp </> "maxgen-signal.maxpat"
+            synth = do
+              pitch <- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
+              g <- gen @'[ 'Signal] $ \(f :& HNil) -> feedback (\y -> voice f * 0.1 + y * 0.9) :& HNil
+              m <- msp @"voice" @'[ 'Signal] $ \(f :& HNil) -> voice f :& HNil
+              d <- dac (Ch 1 :& Ch 2 :& HNil)
+              pitch ~> g
+              pitch ~> m
+              g ~> d
+              m ~> inl @1 d
+        Py.save p (Just "flow") pat (build synth)
+        Py.validate p pat >>= (`shouldSatisfy` either (const False) ("All checks passed" `isPrefixOf`))
+
+-- | Where tests write files; kept out of the source tree.
+outDir :: FilePath
+outDir = "build/out"
+
+-- | Haskell code blocks in a Markdown file: the line of each fence, and the
+-- code with the fence's indentation removed.
+haskellBlocks :: Text -> [(Int, Text)]
+haskellBlocks = go . zip [1 ..] . T.lines
+  where
+    go ls = case break (\(_, l) -> T.strip l == "```haskell") ls of
+      (_, (n, fence) : rest) ->
+        let indent = T.length (T.takeWhile (== ' ') fence)
+            (body, after) = break (\(_, l) -> T.strip l == "```") rest
+         in (n, T.unlines [T.drop indent l | (_, l) <- body]) : go (drop 1 after)
+      _ -> []
+
+-- | A README block as a module: whole modules as written; declarations and
+-- 'Patch' fragments with the extensions and imports the README states.
+asModule :: Text -> Text
+asModule src
+  | "{-#" `T.isPrefixOf` src = src
+  | any isSignature (T.lines src) = header <> src
+  | otherwise = header <> "fragment :: Patch s ()\nfragment = do\n" <> T.unlines (map ("  " <>) (T.lines src)) <> "  pure ()\n"
+  where
+    isSignature l = case T.words l of
+      (name : "::" : _) -> not (" " `T.isPrefixOf` l) && T.all (\c -> c == '_' || c == '\'' || isAlphaNum c) name
+      _ -> False
+    header =
+      T.unlines
+        [ "{-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}"
+        , "module Main (main) where"
+        , "import MaxGen"
+        , "import MaxGen.Objects qualified as O"
+        , "import MaxGen.Signal qualified as S"
+        , "import MaxGen.Sim"
+        , "main :: IO ()"
+        , "main = pure ()"
+        ]

@@ -1,2 +1,189 @@
 # maxgen
-Haskell implementation of py2max
+
+Typed Max/MSP patch generation on top of [py2max](https://github.com/shakfu/py2max).
+
+A cord between incompatible ports is a compile error. py2max lays out, validates, renders and packages the result.
+
+```haskell
+{-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}
+
+import MaxGen
+import MaxGen.Objects qualified as O
+import MaxGen.Py2Max qualified as Py
+
+synth :: Patch s ()
+synth = do
+  on    <- O.toggle []
+  tick  <- O.metro [250]
+  notes <- O.random [12]
+  pitch <- O.mtof []
+  osc   <- O.cycle_ []
+  out'  <- O.ezdac_ []
+  on ~> tick
+  tick ~> notes
+  notes ~> pitch
+  pitch ~> osc
+  osc ~> out'
+  osc ~> inl @1 out'
+
+main :: IO ()
+main = do
+  py <- Py.py2maxFromEnv
+  Py.save py (Just "flow") "build/out/synth.maxpat" (build synth)
+```
+
+maxgen code needs three extensions:
+
+- `DataKinds`, for port types such as `'Signal` and `inl @1`.
+- `MonoLocalBinds`, so GHC does not warn on matching inputs like `\(f :& HNil)`.
+- `OverloadedStrings`, for `Text` arguments such as `raw "myext 1 2"`.
+
+## What the types check
+
+| Mistake | Error |
+|-|-|
+| `metro ~> cycle~` | `Cannot connect metro outlet 0 (Bang) to cycle~ inlet 0: it rejects Bang` |
+| `out @1 metro` | `metro has no outlet 1 (it has 1)` |
+| `inl @2 (dac~ 1 2)` | `dac~ has no inlet 2 (it has 2)` |
+| `ezdac~ ~> print` | `ezdac~ has no outlet 0 (it has 0)` |
+| `out @1 (trigger i b) ~> cycle~` | `Cannot connect trigger outlet 1 (Bang) to cycle~ inlet 0: it rejects Bang` |
+| an outer box used inside a subpatcher | `Couldn't match type 't' with 's'` |
+| `toggle [1]` (arguments to a UI box) | `No instance for Num Pair` |
+
+- **Objects:** each of the 884 constructors in `MaxGen.Objects` has a type that lists its inlet rejections and outlet kinds.
+- **Variadic objects:** `trigger`, `pack`, `unpack`, `route`, `select`, `gate`, `dac~` and `adc~` take their port types from their arguments.
+- **Subpatchers:** a subpatcher is a function from its inlets to its outlets. Its inner patcher has its own scope, as `runST` does:
+
+  ```haskell
+  fx <- subpatcher @"fx" @'[ 'Signal] $ \(i :& HNil) -> do
+    g <- O.times_ [0.5]
+    i ~> g
+    pure (Export g :& HNil)
+  ```
+
+- **Escape hatch:** `raw @2 @1 "myext 1 2"` gives an unchecked box.
+- **No runtime errors:** `build` cannot fail.
+
+## Signal expressions
+
+Sound is written as pure expressions and compiled to gen~ or MSP. Control stays in `Patch`, where `>-` chains outlet 0 into inlet 0.
+
+The demo (`MaxGen.Demo`, run by `app/Main.hs`) plays random notes through two voices. The left voice is gen~ with a lowpass loop; the right is MSP an octave down. `make demo` writes `build/out/synth.maxpat` and `build/out/synth.svg`.
+
+```haskell
+{-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}
+
+import MaxGen
+import MaxGen.Objects qualified as O
+import MaxGen.Py2Max qualified as Py
+import MaxGen.Signal qualified as S
+
+-- Two detuned oscillators, soft-clipped. Usable in either backend.
+voice :: Sig l 'Signal -> Sig l 'Signal
+voice f = S.tanh ((S.cycle f + S.cycle (f * 1.005)) * 0.4)
+
+-- One-pole lowpass: a one-sample loop, so gen~ only.
+smooth :: Sig 'Loop 'Signal -> Sig 'Loop 'Signal
+smooth x = feedback (\y -> x * 0.1 + y * 0.9)
+
+synth :: Patch s ()
+synth = do
+  pitch <- O.toggle [] >- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
+  left <- gen @'[ 'Signal] $ \(f :& HNil) -> smooth (voice f) :& HNil
+  right <- msp @"voice" @'[ 'Signal] $ \(f :& HNil) -> voice (f * 0.5) :& HNil
+  speakers <- O.ezdac_ []
+  pitch ~> left
+  pitch ~> right
+  left ~> speakers
+  right ~> inl @1 speakers
+
+main :: IO ()
+main = do
+  py <- Py.py2maxFromEnv
+  Py.save py (Just "flow") "build/out/synth.maxpat" (build synth)
+  Py.validate py "build/out/synth.maxpat" >>= either fail putStr
+  Py.preview py "build/out/synth.maxpat" "build/out/synth.svg"
+```
+
+The patch has 8 boxes: `toggle`, `metro 250`, `random 12`, `+ 60`, `mtof`, a `gen.codebox~`, `[p voice]` and `ezdac~`. The codebox holds:
+
+```
+History h1;
+v1 = cycle(in1);
+v3 = in1 * 1.005;
+v4 = cycle(v3);
+v5 = v1 + v4;
+v7 = v5 * 0.4;
+v8 = tanh(v7);
+v10 = v8 * 0.1;
+v13 = h1 * 0.9;
+v14 = v10 + v13;
+h1 = v14;
+out1 = v14;
+```
+
+- `gen` writes one `gen.codebox~`. `msp` writes a `[p name]` of MSP objects. Both return typed boxes.
+- Equal subexpressions compile to one node. `noise` takes a label: `noise "a"` twice is one generator, `noise "a"` and `noise "b"` are two.
+- Constants fold (`mtof 69 * 2` is `880`) and become object arguments (`*~ 0.4`, `!-~ 1`, `clip~ -1 1`).
+- `feedback` is a one-sample loop, compiled to a gen `History`. `feedbackN d` loops through a `d`-sample gen `Delay`, e.g. a comb filter or Karplus-Strong. Both set the `'Loop` index. `msp` accepts only `'NoLoop`, so a loop in MSP fails with `Expected: Sig NoLoop Signal`.
+- `delay d x` delays without a loop, so both backends take it (`delay~` in MSP).
+- Operators: `+ - * /`, `abs`, `min`, `max`, `cycle`, `phasor`, `noise`, `tanh`, `clip`, `mtof`, `sqrt`, `delay`. Each means the same in both backends, checked in Max by `make probe` (see Simulator).
+- Limit: the compiler walks the expanded expression tree. A value reused many levels deep is walked once per use.
+
+## Simulator
+
+`MaxGen.Sim` renders expressions offline:
+
+```haskell
+-- [0.1, 0.09, 0.081, ...]
+lowpassResponse :: [Double]
+lowpassResponse = head (simulate 48 [impulse] [feedback (\y -> x * 0.1 + y * 0.9)])
+  where
+    x = S.unsafeInput 1
+    impulse = 1 : replicate 47 0
+```
+
+It has three interpreters:
+
+- `evalGraph` runs the compiled graph.
+- `runGen` parses and runs the gen code maxgen emits.
+- `runMSP` runs the boxes and cords of an emitted MSP subpatcher, using MSP's argument and inlet rules.
+
+The tests check closed forms against `evalGraph`: impulse responses of a one-pole lowpass and a comb filter, a delay, and phasor and cycle values. QuickCheck then requires all three interpreters to agree on random expressions, including loops for gen. Injecting `-~` in place of `!-~` makes three tests fail.
+
+The interpreters share arithmetic and oscillator code. `runGen` and `runMSP` add what `make probe` measured in Max 9, which differs between the backends:
+
+| | gen | MSP | maxgen |
+|-|-|-|-|
+| `phasor` | advances, then outputs | outputs, then advances | emits gen `phasor` through a 1-sample `Delay` |
+| `sqrt` of a negative | NaN | 0 | emits gen `sqrt(max(x, 0))` |
+| `phasor` at exactly phase 1 | 0 | 1 | not corrected |
+
+Because of the last row, the random tests compare MSP with `simulateMSP`, which uses `phasor~`'s wrap rule. Gen is compared with `simulate`. A frequency that changes sign can land the phase on exactly 1.
+
+The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`.
+
+To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 33 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since.
+
+## Where the types stop
+
+- Generated objects reject exactly what py2max's `message_error` rejects; `test/data/oracle.json` checks every inlet for signal, bang, int and float. Where py2max is unsure, the inlet rejects nothing.
+- Variadic objects and subpatchers are stricter than py2max. Their outlet kinds come from arguments or declarations, which py2max does not read.
+- Not checked: attribute names and values, and the order of control fan-out from one outlet. `py2max validate` covers attributes.
+- Objects whose ports follow content (`js`, `poly~`, `mc.*`) or unmodelled arguments (`expr`, `matrix~`) have no constructor. Use `raw`.
+
+## How it uses py2max
+
+- **At generation:** `make gen` runs `scripts/gen_objects.py` inside py2max. It writes `src/MaxGen/Objects.hs` and `test/data/oracle.json`. The generated module lives in the repo, so building needs no Python.
+- **At runtime:** `MaxGen.Py2Max` writes a `.maxpat` and runs `py2max optimize`, `validate` and `preview`. A `.amxd` destination produces a Max for Live device.
+
+`MAXGEN_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
+
+## Development
+
+```sh
+make test   # includes must-not-compile cases (test/fail) and py2max agreement
+make demo   # writes build/out/synth.maxpat and synth.svg via py2max
+make probe  # writes build/out/probe.maxpat; open it in Max, then make test
+make gen    # regenerate bindings after a py2max upgrade
+```

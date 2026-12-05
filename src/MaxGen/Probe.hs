@@ -1,0 +1,223 @@
+{-# LANGUAGE RankNTypes #-}
+
+-- | A patch that records what Max computes for a fixed set of expressions,
+-- and a check of that recording against "MaxGen.Sim".
+--
+-- 'probePatch' builds a patch that records every probe into a multichannel
+-- @buffer~@ and writes it to a float WAV. Each channel's expectation is
+-- 'runGen' or 'runMSP' on the code that backend emits, so a mismatch means
+-- the interpreter models Max wrongly. The simulator tests then relate those
+-- interpreters to the reference.
+--
+-- A stimulus codebox feeds every probe the same three inputs, all zero
+-- until sample 4096 after DSP start, then:
+--
+-- 1. an impulse;
+-- 2. a quarter of the sample rate, so oscillator results do not depend on it;
+-- 3. a ramp from -4 in steps of 0.25.
+--
+-- Channel 1 records the impulse; the checker aligns on it.
+module MaxGen.Probe
+  ( Probe (..)
+  , Body (..)
+  , Expect (..)
+  , probes
+  , channels
+  , probePatch
+  , Wav (..)
+  , readWav
+  , checkChannel
+  , probeLength
+  ) where
+
+import Data.Bits (shiftL, (.|.))
+import Data.ByteString (ByteString)
+import Data.ByteString qualified as B
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Word (Word32, Word64)
+import GHC.Float (castWord32ToFloat, castWord64ToDouble)
+import MaxGen.Layout (boxWidthFor)
+import MaxGen.Objects qualified as O
+import MaxGen.Patch (addBox, addLine)
+import MaxGen.Signal (Loop (..), Sig, feedback, feedbackN, gen, msp, rawGen)
+import MaxGen.Signal qualified as S
+import MaxGen.Sim (runGen, runMSP)
+import MaxGen.Types
+import MaxGen.Typed
+import MaxGen.Variadic (Trig (..), trigger)
+import Data.Aeson (Value (String), (.=))
+import Data.Aeson qualified as A
+import Data.Aeson.KeyMap qualified as KM
+
+-- | Impulse, quarter sample rate, ramp.
+type Ins l = (Sig l 'Signal, Sig l 'Signal, Sig l 'Signal)
+
+data Body
+  = -- | Compiled by both backends: one channel each.
+    Both (forall l. Ins l -> Sig l 'Signal)
+  | -- | gen only (loops).
+    GenOnly (Ins 'Loop -> Sig 'Loop 'Signal)
+
+data Expect = Exact | Range Double Double
+
+data Probe = Probe {probeName :: Text, probeQuestion :: Text, probeBody :: Body, probeExpect :: Expect}
+
+probes :: [Probe]
+probes =
+  [ Probe "identity" "alignment and inlet/outlet passthrough" (Both (\(i, _, _) -> i)) Exact
+  , Probe "cycle" "cycle is a cosine starting at phase 0" (Both (\(_, f, _) -> S.cycle f)) Exact
+  , Probe "phasor" "phasor outputs the phase, then advances" (Both (\(_, f, _) -> S.phasor f)) Exact
+  , Probe "delay3" "delay 3 (gen Delay syntax; delay~ 3 3)" (Both (\(i, _, _) -> S.delay 3 i)) Exact
+  , Probe "clip" "clip(x, lo, hi) argument order" (Both (\(_, _, r) -> S.clip (-1) 1 r)) Exact
+  , Probe "clipSignalBound" "clip with a signal lower bound" (Both (\(_, _, r) -> S.clip (r * 0.5) 2 r)) Exact
+  , Probe "divZero" "x / 0 gives 0" (Both (\(_, _, r) -> r / 0)) Exact
+  , Probe "sqrtNegative" "sqrt of a negative number gives 0" (Both (\(_, _, r) -> S.sqrt r)) Exact
+  , Probe "negativeLiteral" "a negative literal operand (in3 * -0.5)" (Both (\(_, _, r) -> r * (-0.5))) Exact
+  , Probe "mtof" "mtof with 440 Hz tuning" (Both (\(_, _, r) -> S.mtof (r + 69))) Exact
+  , Probe "tanh" "tanh" (Both (\(_, _, r) -> S.tanh r)) Exact
+  , Probe "minMax" "min and max" (Both (\(_, _, r) -> S.max (-1) (S.min 1 r))) Exact
+  , Probe "reverseSub" "constant minus signal (!-~)" (Both (\(_, _, r) -> 1 - r)) Exact
+  , Probe "reverseDiv" "constant over signal (!/~)" (Both (\(_, _, r) -> 2 / (r + 0.1))) Exact
+  , Probe "noise" "noise range is [-1, 1]" (Both (\_ -> S.noise "a")) (Range (-1) 1)
+  , Probe "history" "History: one-pole lowpass" (GenOnly (\(i, _, _) -> feedback (\y -> i * 0.1 + y * 0.9))) Exact
+  , Probe "comb" "Delay in a loop: read(5) before write" (GenOnly (\(i, _, _) -> feedbackN 5 (\y -> i + y * 0.5))) Exact
+  ]
+
+-- | Recorded channels after the impulse: name, question, expected samples.
+channels :: [(Text, Text, Expect, [Double])]
+channels =
+  concat
+    [ case probeBody p of
+        Both f ->
+          [ (probeName p <> "/gen", probeQuestion p, probeExpect p, viaGen f)
+          , (probeName p <> "/msp", probeQuestion p, probeExpect p, viaMSP f)
+          ]
+        GenOnly f -> [(probeName p <> "/gen", probeQuestion p, probeExpect p, viaGen f)]
+    | p <- probes
+    ]
+  where
+    -- the quarter-rate input is 12000 at the simulator's 48 kHz
+    ins = [1 : replicate (probeLength - 1) 0, replicate probeLength 12000, [0.25 * fromIntegral t - 4 | t <- [0 .. probeLength - 1]]]
+    boxes :: (forall s. Patch s ()) -> [Box]
+    boxes p = patBoxes (unMaxPat (build p))
+    one name = \case
+      [Right [xs]] -> xs
+      r -> error ("MaxGen.Probe: " <> name <> ": " <> show (fmap (fmap length) r))
+    viaGen :: (Ins 'Loop -> Sig 'Loop 'Signal) -> [Double]
+    viaGen f =
+      one "gen" [runGen probeLength ins c | b <- boxes (() <$ gen3 f), Just (String c) <- [KM.lookup "code" (boxAttrs b)]]
+    viaMSP :: (Ins 'NoLoop -> Sig 'NoLoop 'Signal) -> [Double]
+    viaMSP f =
+      one "msp" [runMSP probeLength ins q | b <- boxes (() <$ msp3 f), Just v <- [KM.lookup "patcher" (boxAttrs b)], A.Success q <- [A.fromJSON v]]
+
+gen3 :: (Ins l -> Sig l 'Signal) -> Patch s (Node s "gen.codebox~" (InletRejects '[ 'Signal, 'Signal, 'Signal]) '[ 'Signal])
+gen3 f = gen @'[ 'Signal, 'Signal, 'Signal] (\(a :& b :& c :& HNil) -> f (a, b, c) :& HNil)
+
+msp3 :: (Ins 'NoLoop -> Sig 'NoLoop 'Signal) -> Patch s (Node s "probe" (InletRejects '[ 'Signal, 'Signal, 'Signal]) '[ 'Signal])
+msp3 f = msp @"probe" @'[ 'Signal, 'Signal, 'Signal] (\(a :& b :& c :& HNil) -> f (a, b, c) :& HNil)
+
+-- | Samples compared per channel. The ramp stays below 4, so the signal
+-- lower bound of @clipSignalBound@ stays below its upper bound.
+probeLength :: Int
+probeLength = 32
+
+stimulus :: Text
+stimulus =
+  T.unlines
+    [ "History n;"
+    , "t = n - 4096;"
+    , "on = max(0, min(1, t + 1));"
+    , "out1 = on - max(0, min(1, t));"
+    , "out2 = on * samplerate / 4;"
+    , "out3 = on * (t * 0.25 - 4);"
+    , "n = n + 1;"
+    ]
+
+-- | The probe patch; it writes a float WAV to @wavPath@ (absolute) when opened.
+probePatch :: FilePath -> Patch s ()
+probePatch wavPath = do
+  comment "Opening this patch turns DSP on, records for 1 s, and writes the WAV."
+  stim <- rawGen 0 3 stimulus
+  let feed b = mapM_ (\k -> addLine (stim, k) (b, k)) [0, 1, 2]
+  outs <- fmap concat . mapM id $
+    [ case probeBody p of
+        Both f -> do
+          g <- gen3 f
+          m <- msp3 f
+          pure [nodeId g, nodeId m]
+        GenOnly f -> pure . nodeId <$> gen3 f
+    | p <- probes
+    ]
+  mapM_ feed outs
+  let nCh = length outs + 1
+      recText = "record~ probe " <> T.pack (show nCh)
+  rec <- addBox "newobj" nCh 1 (boxWidthFor 12 nCh recText, 22) (Just recText) (KM.fromList ["outlettype" .= ["signal" :: Text]])
+  addLine (stim, 0) (rec, 0)
+  mapM_ (\(k, b) -> addLine (b, 0) (rec, k)) (zip [1 ..] outs)
+  buf <- O.buffer_ ["probe", 1000, fromIntegral nCh]
+  start <- O.loadbang [] >- trigger (TBang :& TBang :& HNil)
+  dsp <- message "; dsp start"
+  one <- message "1"
+  wait <- O.delay [1500]
+  write <- message ("samptype float32, writewave " <> T.pack wavPath)
+  out @1 start ~> dsp
+  out @0 start ~> one
+  out @0 start ~> wait
+  addLine (nodeId one, 0) (rec, 0)
+  wait ~> write
+  write ~> buf
+
+-- * WAV
+
+data Wav = Wav {wavRate :: Int, wavChannels :: [[Double]]}
+
+-- | Read a float32 or float64 WAV (plain or extensible format).
+readWav :: ByteString -> Either String Wav
+readWav bs
+  | B.take 4 bs /= "RIFF" || B.take 4 (B.drop 8 bs) /= "WAVE" = Left "not a RIFF/WAVE file"
+  | otherwise = chunks (B.drop 12 bs) Nothing
+  where
+    chunks b fmt
+      | B.length b < 8 = Left "no data chunk"
+      | otherwise =
+          let tag = B.take 4 b
+              size = fromIntegral (le32 b 4)
+              body = B.take size (B.drop 8 b)
+              rest = B.drop (8 + size + size `mod` 2) b
+           in case tag of
+                "fmt " ->
+                  let code = le16 body 0
+                      code' = if code == 0xFFFE then le16 body 24 else code
+                   in chunks rest (Just (code', le16 body 2, fromIntegral (le32 body 4), le16 body 14))
+                "data" -> case fmt of
+                  Nothing -> Left "data before fmt"
+                  Just (3, nc, rate, bits)
+                    | bits == 32 -> Right (decode rate nc 4 (\o -> realToFrac (castWord32ToFloat (le32 body o))) body)
+                    | bits == 64 -> Right (decode rate nc 8 (\o -> castWord64ToDouble (le64 body o)) body)
+                  Just (code, _, _, bits) ->
+                    Left ("WAV is format " <> show code <> " at " <> show bits <> " bits; need float32 (buffer~ samptype float32)")
+                _ -> chunks rest fmt
+    decode rate nc w sample body =
+      let frames = B.length body `div` (w * nc)
+       in Wav rate [[sample ((f * nc + c) * w) | f <- [0 .. frames - 1]] | c <- [0 .. nc - 1]]
+    le16 :: ByteString -> Int -> Int
+    le16 b o = fromIntegral (B.index b o) .|. fromIntegral (B.index b (o + 1)) `shiftL` 8
+    le32 :: ByteString -> Int -> Word32
+    le32 b o = foldr (\k acc -> acc `shiftL` 8 .|. fromIntegral (B.index b (o + k))) 0 [0 .. 3]
+    le64 :: ByteString -> Int -> Word64
+    le64 b o = foldr (\k acc -> acc `shiftL` 8 .|. fromIntegral (B.index b (o + k))) 0 [0 .. 7]
+
+-- | Compare recorded samples (already aligned) with the expectation.
+checkChannel :: Expect -> [Double] -> [Double] -> Either String ()
+checkChannel ex want got = case ex of
+  Exact
+    | length got < length want -> Left "recording too short"
+    | and (zipWith close want got) -> Right ()
+    | otherwise -> Left ("want " <> show (take 8 want) <> "\n got " <> show (take 8 got))
+  Range lo hi
+    | all (\x -> lo <= x && x <= hi) got && any (/= head got) got -> Right ()
+    | otherwise -> Left ("outside [" <> show lo <> ", " <> show hi <> "] or constant: " <> show (take 8 got))
+  where
+    -- float32 storage and table-lookup oscillators
+    close w g = (isNaN w && isNaN g) || abs (w - g) <= 1e-4 * max 1 (abs w)

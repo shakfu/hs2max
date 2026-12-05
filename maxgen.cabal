@@ -1,0 +1,73 @@
+cabal-version:      3.0
+name:               maxgen
+version:            0.1.0.0
+synopsis:           Typed Max/MSP patch generation on top of py2max
+license:            MIT
+license-file:       LICENSE
+build-type:         Simple
+extra-doc-files:    README.md
+                    CHANGELOG.md
+extra-source-files: test/data/*.maxpat
+                    test/data/oracle.json
+                    test/fail/*.hs
+
+common shared
+  default-language: GHC2021
+  default-extensions: OverloadedStrings, LambdaCase, DerivingStrategies, DataKinds, MonoLocalBinds
+  ghc-options:      -Wall
+  build-depends:    base >=4.18 && <5
+                  , aeson >=2.1 && <2.3
+                  , containers
+                  , text
+                  , bytestring
+
+library
+  import:           shared
+  hs-source-dirs:   src
+  exposed-modules:  MaxGen
+                    MaxGen.Types
+                    MaxGen.Layout
+                    MaxGen.Patch
+                    MaxGen.Typed
+                    MaxGen.Variadic
+                    MaxGen.Objects
+                    MaxGen.Py2Max
+                    MaxGen.Signal
+                    MaxGen.Sim
+                    MaxGen.Probe
+                    MaxGen.Demo
+  build-depends:    mtl
+                  , process
+                  , containers
+                  , directory
+
+executable maxgen-demo
+  import:           shared
+  hs-source-dirs:   app
+  main-is:          Main.hs
+  build-depends:    maxgen
+                  , directory
+                  , filepath
+
+executable maxgen-probe
+  import:           shared
+  hs-source-dirs:   app
+  main-is:          Probe.hs
+  build-depends:    maxgen
+                  , directory
+                  , filepath
+
+test-suite spec
+  import:           shared
+  type:             exitcode-stdio-1.0
+  hs-source-dirs:   test
+  main-is:          Spec.hs
+  other-modules:    SignalSpec
+                    SimSpec
+  build-depends:    maxgen
+                  , hspec
+                  , QuickCheck
+                  , scientific
+                  , directory
+                  , filepath
+                  , process

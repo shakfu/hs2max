@@ -1,0 +1,339 @@
+-- | Offline evaluation of signal graphs and of what the backends emit.
+--
+-- 'evalGraph' runs a compiled graph. 'runGen' runs gen code text and
+-- 'runMSP' runs an MSP patcher; each parses what the backend wrote rather
+-- than re-reading the graph, so comparing them with 'evalGraph' checks the
+-- code generators. All three share 'opStep' for arithmetic and oscillators:
+-- the comparison tests translation, not Max's DSP.
+--
+-- The reference ('evalGraph') runs at 48 kHz. @cycle@ and @phasor@ output
+-- the phase, then advance it, wrapping into [0, 1). Division by zero and the
+-- square root of a negative number give 0. Noise is an LCG seeded 1, 2, ...
+-- in creation order; only its range matches Max.
+--
+-- 'runGen' and 'runMSP' model what Max did on @make probe@ (Max 9):
+--
+-- * gen @phasor@ advances, then outputs; gen @sqrt@ of a negative is NaN.
+-- * MSP @phasor~@ wraps only above 1, so it can output exactly 1.
+module MaxGen.Sim
+  ( sampleRate
+  , simulate
+  , simulateMSP
+  , evalGraph
+  , PhasorWrap (..)
+  , runGen
+  , runMSP
+  , opStep
+  , Inst (..)
+  ) where
+
+import Data.Bits (shiftR)
+import Data.Char (isDigit)
+import Data.List (foldl', transpose)
+import Data.Map.Strict (Map)
+import Data.Map.Strict qualified as M
+import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Sequence (Seq, (|>))
+import Data.Sequence qualified as Seq
+import Data.Text (Text)
+import Data.Text qualified as T
+import Data.Word (Word64)
+import MaxGen.Signal (GNode (..), Graph (..), LoopVar (..), Op (..), Sig, compile, term)
+import MaxGen.Typed (Msg (..))
+import MaxGen.Types
+
+sampleRate :: Double
+sampleRate = 48000
+
+-- | Render expressions for @n@ samples. @inputs !! (k - 1)@ feeds input @k@.
+simulate :: Int -> [[Double]] -> [Sig l 'Signal] -> [[Double]]
+simulate n inputs = evalGraph WrapReference n inputs . compile . map term
+
+-- | 'simulate' with MSP's @phasor~@ wrap, which keeps a phase of exactly 1.
+-- 'runMSP' should match this exactly; 'simulate' only off that edge.
+simulateMSP :: Int -> [[Double]] -> [Sig l 'Signal] -> [[Double]]
+simulateMSP n inputs = evalGraph WrapMSP n inputs . compile . map term
+
+-- | How @phasor@ wraps its phase: into [0, 1), or as MSP's @phasor~@ does.
+data PhasorWrap = WrapReference | WrapMSP
+  deriving (Eq, Show)
+
+-- * Shared operations
+
+-- | Per-instance state of a stateful operation.
+data Inst = INone | IPhase !Double | IPhaseGen !Double | IPhaseMSP !Double | IRng !Word64 | IBuf !(Seq Double)
+  deriving (Eq, Show)
+
+-- | Initial state; @k@ seeds a noise generator.
+initInst :: Op -> Word64 -> Inst
+initInst op k = case op of
+  Cycle -> IPhase 0
+  Phasor -> IPhase 0
+  Noise _ -> IRng k
+  Delay n -> IBuf (Seq.replicate n 0)
+  _ -> INone
+
+-- | One sample of an operation: inputs in argument order.
+opStep :: Op -> Inst -> [Double] -> (Double, Inst)
+opStep op st xs = case (op, xs, st) of
+  (Add, [a, b], _) -> (a + b, st)
+  (Sub, [a, b], _) -> (a - b, st)
+  (Mul, [a, b], _) -> (a * b, st)
+  (Div, [a, b], _) -> (if b == 0 then 0 else a / b, st)
+  (Min, [a, b], _) -> (min a b, st)
+  (Max, [a, b], _) -> (max a b, st)
+  (Tanh, [a], _) -> (tanh a, st)
+  (Clip, [x, lo, hi], _) -> (max lo (min hi x), st)
+  (Mtof, [m], _) -> (440 * 2 ** ((m - 69) / 12), st)
+  (Abs, [a], _) -> (abs a, st)
+  (Sqrt, [a], _) -> (if a < 0 then 0 else sqrt a, st)
+  (Cycle, [f], IPhase p) -> (cos (2 * pi * p), IPhase (advance p f))
+  (Phasor, [f], IPhase p) -> (p, IPhase (advance p f))
+  (Phasor, [f], IPhaseGen p) -> let q = advance p f in (q, IPhaseGen q)
+  (Phasor, [f], IPhaseMSP p) -> (p, IPhaseMSP (wrapMSP (p + f / sampleRate)))
+  (Noise _, [], IRng s) -> let s' = s * 6364136223846793005 + 1442695040888963407 in (fromIntegral (s' `shiftR` 11) / 2 ^ (53 :: Int) * 2 - 1, IRng s')
+  (Delay _, [x], IBuf b) -> case Seq.viewl b of
+    y Seq.:< rest -> (y, IBuf (rest |> x))
+    Seq.EmptyL -> (x, st)
+  _ -> error ("MaxGen.Sim.opStep: bad call " <> show (op, length xs, st))
+  where
+    advance p f
+      | isNaN q || isInfinite q = 0
+      | otherwise = q - fromIntegral (floor q :: Integer)
+      where
+        q = p + f / sampleRate
+    wrapMSP q
+      | isNaN q || isInfinite q = 0
+      | q > 1 = q - fromIntegral (ceiling q - 1 :: Integer)
+      | q < 0 = q - fromIntegral (floor q :: Integer)
+      | otherwise = q
+
+-- | Instance states in creation order, numbering noise generators 1, 2, ...
+initAll :: Ord k => [(k, Op)] -> Map k Inst -> Map k Inst
+initAll = go 1
+  where
+    go _ [] acc = acc
+    go k ((i, op) : rest) acc = case op of
+      Noise _ -> go (k + 1) rest (M.insert i (initInst op k) acc)
+      _ -> go k rest (M.insert i (initInst op k) acc)
+
+sampleAt :: [[Double]] -> Int -> Int -> Double
+sampleAt inputs k t = case drop (k - 1) inputs of
+  (xs : _) -> fromMaybe 0 (lookupIx t xs)
+  [] -> 0
+  where
+    lookupIx i = \case
+      [] -> Nothing
+      (y : ys) -> if i == 0 then Just y else lookupIx (i - 1) ys
+
+-- * Reference
+
+-- | Run a compiled graph for @n@ samples; one sample list per output.
+evalGraph :: PhasorWrap -> Int -> [[Double]] -> Graph -> [[Double]]
+evalGraph wrap n inputs (Graph nodes loops outs) = transpose (go 0 inst0 M.empty)
+  where
+    ops = [(i, op) | (i, GApp op _) <- nodes]
+    inst0 = case wrap of
+      WrapReference -> initAll ops M.empty
+      WrapMSP -> M.fromList [(i, IPhaseMSP 0) | (i, Phasor) <- ops] `M.union` initAll ops M.empty
+    delayOf = M.fromList [(lvId lv, lvDelay lv) | lv <- loops]
+    go t inst hist
+      | t == n = []
+      | otherwise = map (env M.!) outs : go (t + 1) inst' hist'
+      where
+        (env, inst') = foldl' step (M.empty, inst) nodes
+        step (e, s) (i, g) = case g of
+          GConst c -> (M.insert i c e, s)
+          GInput k -> (M.insert i (sampleAt inputs k t) e, s)
+          GHist h -> (M.insert i (M.findWithDefault 0 (t - delayOf M.! h) (M.findWithDefault M.empty h hist)) e, s)
+          GApp op args ->
+            let (v, st) = opStep op (s M.! i) (map (e M.!) args)
+             in (M.insert i v e, M.insert i st s)
+        hist' = foldl' (\m lv -> M.insertWith M.union (lvId lv) (M.singleton t (env M.! lvValue lv)) m) hist loops
+
+-- * gen code
+
+data GStmt = DeclHistory Text | DeclDelay Text | Assign Text GExpr | Write Text GExpr
+  deriving (Show)
+
+data GExpr = GNum Double | GVar Text | GBin Text GExpr GExpr | GCall Text [GExpr] | GRead Text Int
+  deriving (Show)
+
+-- | Run gen codebox text, the subset maxgen writes, for @n@ samples.
+runGen :: Int -> [[Double]] -> Text -> Either String [[Double]]
+runGen n inputs code = do
+  stmts <- traverse parseStmt (filter (not . T.null) (map T.strip (T.lines (T.replace "\r\n" "\n" code))))
+  let outNames = [o | Assign o _ <- stmts, "out" `T.isPrefixOf` o]
+      hists0 = M.fromList [(h, 0) | DeclHistory h <- stmts]
+      calls = [(ix, op) | (ix, Assign _ (GCall f _)) <- zip [0 :: Int ..] stmts, Just op <- [genOp f]]
+      inst0 = M.map (\case IPhase _ -> IPhaseGen 0; i -> i) (initAll [c | c@(_, Phasor) <- calls] M.empty) `M.union` initAll calls M.empty
+      outOrder = map snd (M.toList (M.fromList [(readInt (T.drop 3 o), o) | o <- outNames]))
+      go t inst hists bufs
+        | t == n = pure []
+        | otherwise = do
+            (env, inst', hists', bufs') <- runSample t inst hists bufs stmts
+            rest <- go (t + 1) inst' hists' bufs'
+            pure (map (\o -> M.findWithDefault 0 o env) outOrder : rest)
+  transpose <$> go 0 inst0 hists0 M.empty
+  where
+    runSample t inst0 hists0 bufs0 stmts = foldl' (\acc (ix, s) -> acc >>= exec ix s) (Right (M.empty, inst0, hists0, bufs0)) (zip [0 ..] stmts)
+      where
+        exec ix s (env, inst, hists, bufs) = case s of
+          DeclHistory _ -> Right (env, inst, hists, bufs)
+          DeclDelay _ -> Right (env, inst, hists, bufs)
+          Write d e -> do
+            v <- eval env hists bufs e
+            Right (env, inst, hists, M.insertWith M.union d (M.singleton t v) bufs)
+          Assign x (GCall f args) | Just op <- genOp f -> do
+            vs <- traverse (eval env hists bufs) args
+            let (v0, st) = opStep op (inst M.! ix) vs
+                v = case (op, vs) of
+                  (Sqrt, [a]) | a < 0 -> 0 / 0
+                  _ -> v0
+            Right (store x v env hists, M.insert ix st inst, hists' x v hists, bufs)
+          Assign x e -> do
+            v <- eval env hists bufs e
+            Right (store x v env hists, inst, hists' x v hists, bufs)
+        store x v env hists = if M.member x hists then env else M.insert x v env
+        hists' x v hists = if M.member x hists then M.insert x v hists else hists
+        eval env hists bufs = \case
+          GNum c -> Right c
+          GVar v
+            | Just k <- T.stripPrefix "in" v, T.all isDigit k, not (T.null k) -> Right (sampleAt inputs (readInt k) t)
+            | Just h <- M.lookup v hists -> Right h
+            | Just x <- M.lookup v env -> Right x
+            | otherwise -> Left ("gen: unbound " <> T.unpack v)
+          GRead d k -> Right (M.findWithDefault 0 (t - k) (M.findWithDefault M.empty d bufs))
+          GBin o a b -> do
+            x <- eval env hists bufs a
+            y <- eval env hists bufs b
+            case o of
+              "+" -> Right (fst (opStep Add INone [x, y]))
+              "-" -> Right (fst (opStep Sub INone [x, y]))
+              "*" -> Right (fst (opStep Mul INone [x, y]))
+              "/" -> Right (fst (opStep Div INone [x, y]))
+              _ -> Left ("gen: operator " <> T.unpack o)
+          GCall f _ -> Left ("gen: nested call " <> T.unpack f)
+
+genOp :: Text -> Maybe Op
+genOp = \case
+  "cycle" -> Just Cycle
+  "phasor" -> Just Phasor
+  "noise" -> Just (Noise "")
+  "tanh" -> Just Tanh
+  "clip" -> Just Clip
+  "mtof" -> Just Mtof
+  "abs" -> Just Abs
+  "sqrt" -> Just Sqrt
+  "min" -> Just Min
+  "max" -> Just Max
+  _ -> Nothing
+
+parseStmt :: Text -> Either String GStmt
+parseStmt line0
+  | Just r <- T.stripPrefix "History " line = Right (DeclHistory (T.takeWhile (/= '(') r))
+  | Just r <- T.stripPrefix "Delay " line = Right (DeclDelay (T.takeWhile (/= '(') r))
+  | (d, r) <- T.breakOn ".write(" line, not (T.null r) =
+      Write d <$> parseExpr (T.dropEnd 1 (T.drop (T.length ".write(") r))
+  | (x, r) <- T.breakOn " = " line, not (T.null r) = Assign x <$> parseExpr (T.drop 3 r)
+  | otherwise = Left ("gen: cannot parse " <> T.unpack line0)
+  where
+    line = T.dropWhileEnd (== ';') line0
+
+parseExpr :: Text -> Either String GExpr
+parseExpr e = case [(o, a, b) | o <- [" + ", " - ", " * ", " / "], let (a, b) = T.breakOn o e, not (T.null b)] of
+  ((o, a, b) : _) -> GBin (T.strip o) <$> parseAtom a <*> parseAtom (T.drop 3 b)
+  []
+    | (f, r) <- T.breakOn "(" e, not (T.null r), not (".read" `T.isSuffixOf` f), ")" `T.isSuffixOf` e ->
+        let inner = T.dropEnd 1 (T.drop 1 r)
+         in GCall f <$> traverse parseAtom (if T.null inner then [] else T.splitOn ", " inner)
+    | otherwise -> parseAtom e
+
+parseAtom :: Text -> Either String GExpr
+parseAtom a
+  | (d, r) <- T.breakOn ".read(" a, not (T.null r) = Right (GRead d (readInt (T.dropEnd 1 (T.drop (T.length ".read(") r))))
+  | [(c, "")] <- reads (T.unpack a) = Right (GNum c)
+  | [(c, "")] <- reads (T.unpack a <> ".0") = Right (GNum c) -- an integer literal
+  | T.all (\c -> c == '_' || isDigit c || ('a' <= c && c <= 'z')) a && not (T.null a) = Right (GVar a)
+  | otherwise = Left ("gen: cannot parse atom " <> T.unpack a)
+
+readInt :: Text -> Int
+readInt t = case reads (T.unpack t) of
+  [(k, "")] -> k
+  _ -> error ("MaxGen.Sim: not an integer: " <> T.unpack t)
+
+-- * MSP
+
+-- | Run an MSP patcher (the subset maxgen writes) for @n@ samples. Inlet
+-- boxes are inputs and outlet boxes outputs, both in creation order.
+runMSP :: Int -> [[Double]] -> Patcher -> Either String [[Double]]
+runMSP n inputs p = do
+  order <- topo
+  objs <- traverse objOf [(boxId b, b) | b <- order, boxMaxclass b == "newobj"]
+  let objMap = M.fromList objs
+      inst0 = M.map (\case IPhase _ -> IPhaseMSP 0; i -> i) (initAll [(i, Phasor) | (i, (Phasor, _, _)) <- objs] M.empty) `M.union` initAll [(i, op) | (i, (op, _, _)) <- objs] M.empty
+      go t inst
+        | t == n = []
+        | otherwise =
+            let (env, inst') = foldl' (step t) (M.empty, inst) order
+             in [sum [env M.! s | s <- sources (boxId o) 0] | o <- outlets] : go (t + 1) inst'
+      step t (env, inst) b = case boxMaxclass b of
+        "inlet" -> (M.insert (boxId b) (sampleAt inputs (inletIx M.! boxId b) t) env, inst)
+        "newobj" ->
+          let (op, args, feed) = objMap M.! boxId b
+              inp k = case sources (boxId b) k of
+                [] -> Nothing
+                ss -> Just (sum (map (env M.!) ss))
+              (v, st) = opStep op (inst M.! boxId b) (feed inp args)
+           in (M.insert (boxId b) v env, M.insert (boxId b) st inst)
+        _ -> (env, inst)
+  Right (transpose (go 0 inst0))
+  where
+    bs = patBoxes p
+    inletIx = M.fromList (zip [boxId b | b <- bs, boxMaxclass b == "inlet"] [1 ..])
+    outlets = [b | b <- bs, boxMaxclass b == "outlet"]
+    cords = M.fromListWith (flip (<>)) [((d, k), [s]) | Patchline (s, _) (d, k) _ <- patLines p]
+    sources b k = M.findWithDefault [] (b, k) cords
+    topo = loop [] (map boxId bs)
+      where
+        deps b = [s | ((d, _), ss) <- M.toList cords, d == b, s <- ss]
+        loop done [] = Right (mapMaybe (\i -> lookup i [(boxId b, b) | b <- bs]) (reverse done))
+        loop done pending = case [b | b <- pending, all (`elem` done) (deps b)] of
+          [] -> Left "msp: cycle among boxes"
+          ready -> loop (reverse ready <> done) [b | b <- pending, b `notElem` ready]
+    objOf (i, b) = do
+      (name, args) <- case T.words (fromMaybe "" (boxText b)) of
+        (w : ws) -> Right (w, map (\a -> case parseAtom a of Right (GNum c) -> c; _ -> 0) ws)
+        [] -> Left "msp: empty object"
+      spec <- maybe (Left ("msp: unknown object " <> T.unpack name)) Right (mspOp name)
+      Right (i, spec args)
+
+-- | An MSP object: its operation, and how inlets and arguments become the
+-- operation's inputs. A connected inlet overrides the argument for it.
+mspOp :: Text -> Maybe ([Double] -> (Op, [Double], (Int -> Maybe Double) -> [Double] -> [Double]))
+mspOp name = case name of
+  "+~" -> bin Add id
+  "-~" -> bin Sub id
+  "*~" -> bin Mul id
+  "/~" -> bin Div id
+  "minimum~" -> bin Min id
+  "maximum~" -> bin Max id
+  "!-~" -> bin Sub reverse
+  "!/~" -> bin Div reverse
+  "cycle~" -> osc Cycle
+  "phasor~" -> osc Phasor
+  "noise~" -> Just (\as -> (Noise "", as, \_ _ -> []))
+  "tanh~" -> un Tanh
+  "mtof~" -> un Mtof
+  "abs~" -> un Abs
+  "sqrt~" -> un Sqrt
+  "sig~" -> Just (\as -> (Add, as, \inp a -> [fromMaybe (arg 0 a) (inp 0), 0]))
+  "clip~" -> Just (\as -> (Clip, as, \inp a -> [fromMaybe 0 (inp 0), fromMaybe (arg 0 a) (inp 1), fromMaybe (arg 1 a) (inp 2)]))
+  "delay~" -> Just (\as -> (Delay (round (arg 1 as)), as, \inp _ -> [fromMaybe 0 (inp 0)]))
+  _ -> Nothing
+  where
+    arg :: Int -> [Double] -> Double
+    arg k as = fromMaybe 0 (lookup k (zip [0 ..] as))
+    bin op order = Just (\as -> (op, as, \inp a -> order [fromMaybe 0 (inp 0), fromMaybe (arg 0 a) (inp 1)]))
+    osc op = Just (\as -> (op, as, \inp a -> [fromMaybe (arg 0 a) (inp 0)]))
+    un op = Just (\as -> (op, as, \inp _ -> [fromMaybe 0 (inp 0)]))
