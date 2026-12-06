@@ -54,6 +54,10 @@ module MaxGen.Typed
   , atomText
   , hlength
   , hmap
+  , newObj
+  , inletBox
+  , outletBox
+  , subpatcherBox
   ) where
 
 import Data.Aeson ((.=))
@@ -261,22 +265,28 @@ atomText :: Atom -> Text
 atomText = \case
   AInt n -> T.pack (show n)
   AFloat d -> T.pack (showFFloat Nothing d "")
-  ASym t | T.any (== ' ') t -> "\"" <> t <> "\""
-  ASym t -> t
+  ASym t
+    | T.null t || T.any (== ' ') t -> "\"" <> escaped <> "\""
+    | otherwise -> escaped
+    where
+      -- Max reads , and ; as separators and " as quoting. $ stays: $1 and
+      -- #0 in arguments are meant for Max.
+      escaped = T.concatMap (\c -> if c `elem` ("\\\",;" :: String) then T.pack ['\\', c] else T.singleton c) t
 
 -- | An object box. Generated constructors in "MaxGen.Objects" call this.
 obj ::
   forall name ins outs s.
   (KnownSymbol name, KnownNat (Length ins), KnownNat (Length outs)) =>
   [Text] -> [Atom] -> Patch s (Node s name ins outs)
-obj otype args = Node <$> newObj (symText @name) (natInt @(Length ins)) (natInt @(Length outs)) otype args
+obj otype args = Node <$> newObj (symText @name) (natInt @(Length ins)) (natInt @(Length outs)) otype (map atomText args)
 
-newObj :: Text -> Int -> Int -> [Text] -> [Atom] -> Patch s BoxId
+-- | A @newobj@ box: name, port counts, outlet types, argument text.
+newObj :: Text -> Int -> Int -> [Text] -> [Text] -> Patch s BoxId
 newObj name nIn nOut otype args =
   addBox "newobj" nIn nOut (boxWidthFor 12 (max nIn nOut) txt, 22) (Just txt) $
     KM.fromList ["outlettype" .= otype]
   where
-    txt = T.unwords (name : map atomText args)
+    txt = T.unwords (name : args)
 
 -- | A UI box (@toggle@, @gain~@, ...). It takes attributes, not arguments.
 ui ::
@@ -296,14 +306,14 @@ comment :: Text -> Patch s ()
 comment t = () <$ addBox "comment" 1 0 (66, 22) (Just t) KM.empty
 
 -- | An object maxgen has no type for, with stated port counts and no checks:
--- @raw \@2 \@1 "myext 1 2"@.
+-- @raw \@2 \@1 "myext 1 2"@. The text is written as given, unescaped.
 raw ::
   forall nin nout s.
   (KnownNat nin, KnownNat nout) =>
   Text -> Patch s (Node s "raw" (Replicate nin '[]) (Replicate nout 'MAny))
 raw txt = case T.words txt of
   [] -> error "MaxGen.raw: empty object text"
-  (name : rest) -> Node <$> newObj name (natInt @nin) (natInt @nout) (replicate (natInt @nout) "") (map ASym rest)
+  (name : rest) -> Node <$> newObj name (natInt @nin) (natInt @nout) (replicate (natInt @nout) "") rest
 
 -- | Set box attributes such as @fontsize@ or @bgcolor@.
 props :: Node s name ins outs -> [Pair] -> Patch s ()
@@ -323,8 +333,10 @@ infixr 5 :&
 data Export s k where
   Export :: (Source a, SScope a ~ s, SKind a ~ k) => a -> Export s k
 
--- | What an outer inlet rejects, given the kind declared for it. A signal
--- inlet takes numbers; a control inlet takes no signal; 'MAny' takes all.
+-- | What an outer inlet rejects, given the kind declared for it. A control
+-- inlet takes only its declared kind, which its inner @inlet@ then emits. A
+-- signal inlet also takes numbers, which gen and MSP read as a constant
+-- signal. 'MAny' takes all.
 type InletRejects :: [Msg] -> [[Msg]]
 type family InletRejects ks where
   InletRejects '[] = '[]
@@ -334,7 +346,10 @@ type InletRejection :: Msg -> [Msg]
 type family InletRejection k where
   InletRejection 'Signal = '[ 'Bang, 'MList]
   InletRejection 'MAny = '[]
-  InletRejection _ = '[ 'Signal]
+  InletRejection 'Bang = '[ 'Signal, 'MInt, 'MFloat, 'MList]
+  InletRejection 'MInt = '[ 'Signal, 'Bang, 'MFloat, 'MList]
+  InletRejection 'MFloat = '[ 'Signal, 'Bang, 'MInt, 'MList]
+  InletRejection 'MList = '[ 'Signal, 'Bang, 'MInt, 'MFloat]
 
 -- | A @[p name]@ subpatcher, written as a function from its inlets to its
 -- outlets. Declare the inlet kinds: @subpatcher \@"fx" \@'[Signal] (\\(i :& HNil) -> ...)@.
@@ -350,10 +365,20 @@ subpatcher body = do
         exps <- body ins
         n <- exportAll 0 exps
         pure (hlength ins, n)
-      txt = "p " <> symText @name
-  Node
-    <$> addBox "newobj" nIn nOut (boxWidthFor 12 (max nIn nOut) txt, 22) (Just txt)
-      (KM.fromList ["outlettype" .= replicate nOut T.empty, "patcher" .= inner])
+  Node <$> subpatcherBox (symText @name) nIn nOut inner
+
+-- | A @[p name]@ box holding @inner@, with stated port counts.
+subpatcherBox :: Text -> Int -> Int -> Patcher -> Patch s BoxId
+subpatcherBox name nIn nOut inner =
+  addBox "newobj" nIn nOut (boxWidthFor 12 (max nIn nOut) txt, 22) (Just txt)
+    (KM.fromList ["outlettype" .= replicate nOut T.empty, "patcher" .= inner])
+  where
+    txt = "p " <> name
+
+-- | An @inlet@ or @outlet@ box inside a subpatcher.
+inletBox, outletBox :: Patch t BoxId
+inletBox = addBox "inlet" 0 1 (30, 30) Nothing (KM.fromList ["outlettype" .= [T.empty]])
+outletBox = addBox "outlet" 1 0 (30, 30) Nothing KM.empty
 
 class MkInlets (ks :: [Msg]) where
   mkInlets :: Patch t (HL (Out t "inlet" 0) ks)
@@ -363,14 +388,14 @@ instance MkInlets '[] where
 
 instance MkInlets ks => MkInlets (k ': ks) where
   mkInlets = do
-    b <- addBox "inlet" 0 1 (30, 30) Nothing (KM.fromList ["outlettype" .= [T.empty]])
+    b <- inletBox
     (Out b :&) <$> mkInlets @ks
 
 exportAll :: Int -> HL (Export t) ks -> Patch t Int
 exportAll n = \case
   HNil -> pure n
   Export a :& rest -> do
-    o <- addBox "outlet" 1 0 (30, 30) Nothing KM.empty
+    o <- outletBox
     addLine (srcPort a) (o, 0)
     exportAll (n + 1) rest
 

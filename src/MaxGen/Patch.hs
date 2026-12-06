@@ -19,7 +19,8 @@ import Data.Aeson.KeyMap qualified as KM
 import Data.Kind (Type)
 import Data.Text (Text)
 import Data.Text qualified as T
-import MaxGen.Layout (gridPos)
+import Data.Map.Strict qualified as M
+import MaxGen.Layout (gridPos, pad)
 import MaxGen.Types
 
 data St = St
@@ -33,12 +34,33 @@ type Patch :: Type -> Type -> Type
 newtype Patch s a = Patch (State St a)
   deriving newtype (Functor, Applicative, Monad)
 
--- | Run a patch. It cannot fail: the types rule out bad ports and ids.
+-- | Run a patch. The types rule out bad ports and ids.
 runPatch :: (forall s. Patch s a) -> (Patcher, a)
 runPatch p = case p of
   Patch m ->
     let (a, st) = runState m (St 1 [] [] (0, 0))
-     in (Patcher (reverse (stBoxes st)) (reverse (stLines st)) defaultPatcherAttrs, a)
+     in (Patcher (placePorts (stSlot st) (reverse (stBoxes st))) (reverse (stLines st)) defaultPatcherAttrs, a)
+
+-- | Put @inlet@ boxes in a row above the grid and @outlet@ boxes in a row
+-- below it, x rising with creation order. Max numbers a patcher's ports by
+-- x, and py2max layout keeps the x order it is given.
+placePorts :: (Int, Int) -> [Box] -> [Box]
+placePorts (col, row) bs = map place bs
+  where
+    isPort k b = boxMaxclass b == k
+    hasInlets = any (isPort "inlet") bs
+    rowStep = 1.5 * pad
+    -- grid rows the other boxes used
+    gridRows = fromIntegral (if col == 0 then row else row + 1) :: Double
+    top = if hasInlets then rowStep else 0
+    xs k = M.fromList (zip [boxId b | b <- bs, isPort k b] [pad + 3 * pad * i | i <- [0 :: Double ..]])
+    inX = xs "inlet"
+    outX = xs "outlet"
+    place b
+      | Just x <- M.lookup (boxId b) inX = at x pad b
+      | Just x <- M.lookup (boxId b) outX = at x (pad + top + rowStep * gridRows) b
+      | otherwise = b {boxRect = (boxRect b) {ry = ry (boxRect b) + top}}
+    at x y b = b {boxRect = (boxRect b) {rx = x, ry = y}}
 
 -- | Keys py2max writes on a new patcher (core/patcher.py, Max 8.5.5).
 defaultPatcherAttrs :: Object
@@ -94,8 +116,11 @@ defaultPatcherAttrs =
 addBox :: Text -> Int -> Int -> (Double, Double) -> Maybe Text -> Object -> Patch s BoxId
 addBox mclass nIn nOut (w, h) txt attrs = Patch $ state $ \st ->
   let bid = BoxId ("obj-" <> T.pack (show (stNext st)))
-      -- slot width is py2max's default box width, not this box's
-      ((x, y), slot') = gridPos 640 66 (stSlot st)
+      -- slot width is py2max's default box width, not this box's;
+      -- ports take no slot ('placePorts' places them)
+      ((x, y), slot')
+        | mclass `elem` ["inlet", "outlet"] = ((0, 0), stSlot st)
+        | otherwise = gridPos 640 66 (stSlot st)
       box = Box bid mclass nIn nOut (Rect x y w h) txt attrs
    in (bid, st {stNext = stNext st + 1, stBoxes = box : stBoxes st, stSlot = slot'})
 

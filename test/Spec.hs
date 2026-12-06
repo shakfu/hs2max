@@ -13,6 +13,7 @@ import MaxGen
 import MaxGen.Layout (boxWidthFor)
 import MaxGen.Objects qualified as O
 import MaxGen.Py2Max qualified as Py
+import MaxGen.Signal qualified as S
 import SignalSpec qualified
 import SimSpec qualified
 import System.Directory (createDirectoryIfMissing, listDirectory)
@@ -80,6 +81,14 @@ main = do
       it "render atoms as Max text" $
         map boxText (boxes (build (O.print [1, 0.5, "a b", "x"] >> pure ())))
           `shouldBe` [Just "print 1 0.5 \"a b\" x"]
+      it "escape separators, quotes and empty symbols, but not $" $
+        map boxText (boxes (build (O.print ["a,b;", "say \"hi\"", "", "$1", "c\\d"] >> pure ())))
+          `shouldBe` [Just "print a\\,b\\; \"say \\\"hi\\\"\" \"\" $1 c\\\\d"]
+      it "write raw text as given" $
+        map boxText (boxes (build (raw @1 @1 "route a, b \"c d\"" >> pure ())))
+          `shouldBe` [Just "route a, b \"c d\""]
+      it "type the ramp-end outlet of line~ and curve~ as Bang" $
+        map sigOuts [entry O.line_, entry O.curve_] `shouldBe` [[Signal, Bang], [Signal, Bang]]
       it "use the symbol Max accepts for operator objects" $
         map boxText (boxes (build (O.times_ [2] >> O.plus [] >> pure ())))
           `shouldBe` [Just "*~ 2", Just "+"]
@@ -139,6 +148,17 @@ main = do
                      , (("obj-3", 0), ("obj-4", 0))
                      , (("obj-1", 0), ("obj-5", 0))
                      ]
+      it "places inlets and outlets left to right in port order" $ do
+        let xs k = [rx (boxRect b) | b <- patBoxes inner, boxMaxclass b == k]
+            rising v = and (zipWith (<) v (drop 1 v))
+        (xs "inlet", rising (xs "inlet"), rising (xs "outlet")) `shouldBe` (take 2 (xs "inlet"), True, True)
+        length (xs "outlet") `shouldBe` 2
+      it "places msp outlets left to right past a grid wrap" $ do
+        let mspInner = case map (attr "patcher") (boxes (build (() <$ msp @"x" @Mono @Stereo (\(f :& HNil) -> S.cycle f :& S.tanh (S.cycle (f * 2) + S.phasor f) :& HNil)))) of
+              [Just v] | Success x <- fromJSON v -> x
+              _ -> error "no msp patcher"
+            outX = [(rx (boxRect b), boxId b) | b <- patBoxes mspInner, boxMaxclass b == "outlet"]
+        map fst outX `shouldSatisfy` (\v -> length v == 2 && and (zipWith (<) v (drop 1 v)))
       it "is wired from the outer patcher" $ do
         boxText p `shouldBe` Just "noise~"
         lines' mp `shouldBe` [(("obj-1", 0), ("obj-2", 0)), (("obj-3", 0), ("obj-2", 1))]
@@ -185,7 +205,10 @@ main = do
           fmap asDoubles viaModel `shouldBe` fmap asDoubles original
 
     describe "py2max bridge" $ do
-      py <- runIO (fmap (Py.Py2Max . words) <$> lookupEnv "MAXGEN_PY2MAX")
+      it "splits MAXGEN_PY2MAX on spaces outside quotes" $
+        Py.splitCommand "  uv run --project \"/a b/py2max\" 'x y'z  "
+          `shouldBe` ["uv", "run", "--project", "/a b/py2max", "x yz"]
+      py <- runIO (fmap (Py.Py2Max . Py.splitCommand) <$> lookupEnv "MAXGEN_PY2MAX")
       let needPy act = maybe (pendingWith "set MAXGEN_PY2MAX (make test does)") act py
       it "lays out, validates and renders a typed patch" $ needPy $ \p -> do
         let tmp = outDir

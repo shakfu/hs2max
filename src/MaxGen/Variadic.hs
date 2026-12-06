@@ -21,14 +21,11 @@ module MaxGen.Variadic
   , adc
   ) where
 
-import Data.Aeson ((.=))
-import Data.Aeson.KeyMap qualified as KM
 import Data.Kind (Type)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.TypeLits
-import MaxGen.Layout (boxWidthFor)
 import MaxGen.Patch
 import MaxGen.Typed
 
@@ -100,11 +97,7 @@ adc :: HL Ch (k ': ks) -> Patch s (Node s "adc~" '[ '[]] (k ': ks))
 adc chans = node "adc~" 1 (hlength chans) (replicate (hlength chans) "signal") (hmap chText chans)
 
 node :: Text -> Int -> Int -> [Text] -> [Text] -> Patch s (Node s name ins outs)
-node name nIn nOut otype args =
-  unsafeNode <$> addBox "newobj" nIn nOut (boxWidthFor 12 (max nIn nOut) txt, 22) (Just txt)
-    (KM.fromList ["outlettype" .= otype])
-  where
-    txt = T.unwords (name : args)
+node name nIn nOut otype args = unsafeNode <$> newObj name nIn nOut otype args
 
 litText :: Lit k -> Text
 litText = atomText . \case

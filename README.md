@@ -50,7 +50,7 @@ maxgen code needs three extensions:
 | an outer box used inside a subpatcher | `Couldn't match type 't' with 's'` |
 | `toggle [1]` (arguments to a UI box) | `No instance for Num Pair` |
 
-- **Objects:** each of the 884 constructors in `MaxGen.Objects` has a type that lists its inlet rejections and outlet kinds.
+- **Objects:** each of the 873 constructors in `MaxGen.Objects` has a type that lists its inlet rejections and outlet kinds.
 - **Variadic objects:** `trigger`, `pack`, `unpack`, `route`, `select`, `gate`, `dac~` and `adc~` take their port types from their arguments.
 - **Subpatchers:** a subpatcher is a function from its inlets to its outlets. Its inner patcher has its own scope, as `runST` does:
 
@@ -62,7 +62,7 @@ maxgen code needs three extensions:
   ```
 
 - **Escape hatch:** `raw @2 @1 "myext 1 2"` gives an unchecked box.
-- **No runtime errors:** `build` cannot fail.
+- **Runtime errors:** a cord cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` below 1, a negative `delay`, `signum` on a signal, arithmetic on `Atom`, and `unsafeInput` past the declared inputs of `msp`.
 
 ## Signal expressions
 
@@ -192,21 +192,23 @@ The interpreters share arithmetic and oscillator code. `runGen` and `runMSP` add
 
 Because of the last row, the random tests compare MSP with `simulateMSP`, which uses `phasor~`'s wrap rule. Gen is compared with `simulate`. A frequency that changes sign can land the phase on exactly 1.
 
-The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1.
+The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order, and `hi` when `lo > hi`; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1. For `msp`: output k leaves outlet k, and Max numbers outlets by x, not creation order.
 
-To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 41 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since.
+To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 50 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording.
 
 ## Where the types stop
 
 - Generated objects reject exactly what py2max's `message_error` rejects; `test/data/oracle.json` checks every inlet for signal, bang, int and float. Where py2max is unsure, the inlet rejects nothing.
 - Variadic objects and subpatchers are stricter than py2max. Their outlet kinds come from arguments or declarations, which py2max does not read.
 - Not checked: attribute names and values, and the order of control fan-out from one outlet. `py2max validate` covers attributes.
-- Objects whose ports follow content (`js`, `poly~`, `mc.*`) or unmodelled arguments (`expr`, `matrix~`) have no constructor. Use `raw`.
+- Objects whose ports follow content (`js`, `poly~`, `mc.*`) or unmodelled arguments (`expr`, `matrix~`, `buddy`, `bondo`, `bucket`, `cycle`, `mtr`, `gate~`, `tapout~`, `fffb~`, `play~`, `sfrecord~`, `vst~`) have no constructor. Use `raw`.
 
 ## How it uses py2max
 
 - **At generation:** `make gen` runs `scripts/gen_objects.py` inside py2max. It writes `src/MaxGen/Objects.hs` and `test/data/oracle.json`. The generated module lives in the repo, so building needs no Python.
 - **At runtime:** `MaxGen.Py2Max` writes a `.maxpat` and runs `py2max optimize`, `validate` and `preview`. A `.amxd` destination produces a Max for Live device.
+
+Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 0.7.1, `validate` typed `line~` and `curve~` outlet 1 as a signal, so it rejected a valid cord such as `line~` into `counter`.
 
 `MAXGEN_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
 
@@ -216,5 +218,8 @@ To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. T
 make test   # includes must-not-compile cases (test/fail) and py2max agreement
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max
 make probe  # writes build/out/probe.maxpat; open it in Max, then make test
+make probe-fixture  # copy the recording's tested frames to test/data/probe.wav
 make gen    # regenerate bindings after a py2max upgrade
 ```
+
+The Makefile looks for py2max at `~/projects/personal/py2max`. Override it with `make test PY2MAX=/path/to/py2max`. Without py2max, `cabal test` runs everything except the py2max bridge tests, which report as pending.

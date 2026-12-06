@@ -6,6 +6,7 @@ module MaxGen.Py2Max
   ( Py2Max (..)
   , Py2MaxError (..)
   , py2maxFromEnv
+  , splitCommand
   , save
   , optimize
   , validate
@@ -13,6 +14,7 @@ module MaxGen.Py2Max
   ) where
 
 import Control.Exception (Exception, bracket, throwIO)
+import Data.Char (isSpace)
 import MaxGen.Patch (savePatch)
 import MaxGen.Types (MaxPat)
 import System.Directory (getTemporaryDirectory, removeFile)
@@ -31,9 +33,25 @@ data Py2MaxError = Py2MaxError {errArgs :: [String], errCode :: Int, errOutput :
 
 instance Exception Py2MaxError
 
--- | @MAXGEN_PY2MAX@, split on spaces, else @py2max@ on the PATH.
+-- | @MAXGEN_PY2MAX@, split on spaces outside quotes, else @py2max@ on the
+-- PATH: @uv run --project "\/my dir\/py2max" py2max@.
 py2maxFromEnv :: IO Py2Max
-py2maxFromEnv = Py2Max . maybe ["py2max"] words <$> lookupEnv "MAXGEN_PY2MAX"
+py2maxFromEnv = Py2Max . maybe ["py2max"] splitCommand <$> lookupEnv "MAXGEN_PY2MAX"
+
+-- | Split on whitespace; single or double quotes group a word.
+splitCommand :: String -> [String]
+splitCommand = go
+  where
+    go s = case dropWhile isSpace s of
+      "" -> []
+      s' -> let (w, rest) = word s' in w : go rest
+    word = \case
+      c : cs | c `elem` ("'\"" :: String) ->
+        let (q, rest) = break (== c) cs
+            (w, rest') = word (drop 1 rest)
+         in (q <> w, rest')
+      c : cs | not (isSpace c) -> let (w, rest) = word cs in (c : w, rest)
+      cs -> ("", cs)
 
 run :: Py2Max -> [String] -> IO (ExitCode, String)
 run (Py2Max cmd) args = case cmd of

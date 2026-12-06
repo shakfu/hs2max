@@ -33,6 +33,8 @@ module MaxGen.Probe
   ) where
 
 import Data.Bits (shiftL, (.|.))
+import Data.Containers.ListUtils (nubOrd)
+import Data.Map.Strict qualified as M
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as B
 import Data.Text (Text)
@@ -41,7 +43,7 @@ import Data.Word (Word32, Word64)
 import GHC.Float (castWord32ToFloat, castWord64ToDouble)
 import MaxGen.Layout (boxWidthFor)
 import MaxGen.Objects qualified as O
-import MaxGen.Patch (addBox, addLine)
+import MaxGen.Patch (addBox, addLine, modifyBox)
 import MaxGen.Signal (Loop (..), Sig, feedback, feedbackN, gen, msp, rawGen)
 import MaxGen.Signal qualified as S
 import MaxGen.Sim (runGen, runMSP)
@@ -60,6 +62,11 @@ data Body
     Both (forall l. Ins l -> Sig l 'Signal)
   | -- | gen only (loops).
     GenOnly (Ins 'Loop -> Sig 'Loop 'Signal)
+  | -- | Both backends, three outputs: one channel per output.
+    Both3 (forall l. Ins l -> HL (Sig l) '[ 'Signal, 'Signal, 'Signal])
+  | -- | MSP only, three outputs, outlet boxes placed right to left:
+    -- the first created is rightmost.
+    MSPMirrored (Ins 'NoLoop -> HL (Sig 'NoLoop) '[ 'Signal, 'Signal, 'Signal])
 
 data Expect = Exact | Range Double Double
 
@@ -72,7 +79,7 @@ probes =
   , Probe "phasor" "phasor outputs the phase, then advances" (Both (\(_, f, _) -> S.phasor f)) Exact
   , Probe "delay3" "delay 3 (gen Delay syntax; delay~ 3 3)" (Both (\(i, _, _) -> S.delay 3 i)) Exact
   , Probe "clip" "clip(x, lo, hi) argument order" (Both (\(_, _, r) -> S.clip (-1) 1 r)) Exact
-  , Probe "clipSignalBound" "clip with a signal lower bound" (Both (\(_, _, r) -> S.clip (r * 0.5) 2 r)) Exact
+  , Probe "clipSignalBound" "clip with a signal lower bound, also above the upper bound" (Both (\(_, _, r) -> S.clip (r * 0.5) 2 r)) Exact
   , Probe "divZero" "x / 0 gives 0" (Both (\(_, _, r) -> r / 0)) Exact
   , Probe "sqrtNegative" "sqrt of a negative number gives 0" (Both (\(_, _, r) -> S.sqrt r)) Exact
   , Probe "negativeLiteral" "a negative literal operand (in3 * -0.5)" (Both (\(_, _, r) -> r * (-0.5))) Exact
@@ -88,45 +95,74 @@ probes =
   , Probe "slideBelowOne" "slide values below 1, including 0, act as 1" (Both (\(_, _, r) -> S.slide 0.5 0 r)) Exact
   , Probe "history" "History: one-pole lowpass" (GenOnly (\(i, _, _) -> feedback (\y -> i * 0.1 + y * 0.9))) Exact
   , Probe "comb" "Delay in a loop: read(5) before write" (GenOnly (\(i, _, _) -> feedbackN 5 (\y -> i + y * 0.5))) Exact
+  , -- Last, so a recording from before it still lines up with the other channels.
+    Probe "outletOrder" "output k leaves outlet k" (Both3 threeOuts) Exact
+  , Probe "outletX" "Max numbers outlets by x, not creation order" (MSPMirrored threeOuts) Exact
   ]
+
+-- | Three outputs that differ from the first sample on.
+threeOuts :: Ins l -> HL (Sig l) '[ 'Signal, 'Signal, 'Signal]
+threeOuts (i, f, r) = S.cycle f :& S.tanh (S.cycle (f * 2) + S.phasor f) :& r * 0.5 + i :& HNil
+
+-- | Reverse the x order of a subpatcher's outlet boxes, keeping creation order.
+mirrorOutlets :: Box -> Box
+mirrorOutlets b = case KM.lookup "patcher" (boxAttrs b) of
+  Just v | A.Success inner <- A.fromJSON v ->
+    let outlets = [boxId o | o <- patBoxes inner, boxMaxclass o == "outlet"]
+        xs = M.fromList (zip outlets (reverse [rx (boxRect o) | o <- patBoxes inner, boxMaxclass o == "outlet"]))
+        move o = maybe o (\x -> o {boxRect = (boxRect o) {rx = x}}) (M.lookup (boxId o) xs)
+     in b {boxAttrs = KM.insert "patcher" (A.toJSON inner {patBoxes = map move (patBoxes inner)}) (boxAttrs b)}
+  _ -> error "MaxGen.Probe.mirrorOutlets: not a subpatcher"
+
 
 -- | Recorded channels after the impulse: name, question, expected samples.
 channels :: [(Text, Text, Expect, [Double])]
 channels =
   concat
     [ case probeBody p of
-        Both f ->
-          [ (probeName p <> "/gen", probeQuestion p, probeExpect p, viaGen f)
-          , (probeName p <> "/msp", probeQuestion p, probeExpect p, viaMSP f)
+        Both f -> [chan "/gen" (one (viaGen (single f))), chan "/msp" (one (viaMSP id (single f)))]
+        GenOnly f -> [chan "/gen" (one (viaGen (single f)))]
+        Both3 f ->
+          [ chan (backend <> "/out" <> T.pack (show k)) xs
+          | (backend, run) <- [("/gen", viaGen f), ("/msp", viaMSP id f)]
+          , (k, xs) <- zip [1 :: Int ..] run
           ]
-        GenOnly f -> [(probeName p <> "/gen", probeQuestion p, probeExpect p, viaGen f)]
+        MSPMirrored f ->
+          [chan ("/msp/out" <> T.pack (show k)) xs | (k, xs) <- zip [1 :: Int ..] (viaMSP mirrorOutlets f)]
     | p <- probes
+    , let chan suffix xs = (probeName p <> suffix, probeQuestion p, probeExpect p, xs)
     ]
   where
     -- the quarter-rate input is 12000 at the simulator's 48 kHz
     ins = [1 : replicate (probeLength - 1) 0, replicate probeLength 12000, [0.25 * fromIntegral t - 4 | t <- [0 .. probeLength - 1]]]
     boxes :: (forall s. Patch s ()) -> [Box]
     boxes p = patBoxes (unMaxPat (build p))
-    one name = \case
-      [Right [xs]] -> xs
+    one = \case
+      [xs] -> xs
+      r -> error ("MaxGen.Probe: expected one output, got " <> show (length r))
+    only name = \case
+      [Right xss] -> xss
       r -> error ("MaxGen.Probe: " <> name <> ": " <> show (fmap (fmap length) r))
-    viaGen :: (Ins 'Loop -> Sig 'Loop 'Signal) -> [Double]
+    viaGen :: (Ins 'Loop -> HL (Sig 'Loop) outs) -> [[Double]]
     viaGen f =
-      one "gen" [runGen probeLength ins c | b <- boxes (() <$ gen3 f), Just (String c) <- [KM.lookup "code" (boxAttrs b)]]
-    viaMSP :: (Ins 'NoLoop -> Sig 'NoLoop 'Signal) -> [Double]
-    viaMSP f =
-      one "msp" [runMSP probeLength ins q | b <- boxes (() <$ msp3 f), Just v <- [KM.lookup "patcher" (boxAttrs b)], A.Success q <- [A.fromJSON v]]
+      only "gen" [runGen probeLength ins c | b <- boxes (() <$ gen3 f), Just (String c) <- [KM.lookup "code" (boxAttrs b)]]
+    viaMSP :: (Box -> Box) -> (Ins 'NoLoop -> HL (Sig 'NoLoop) outs) -> [[Double]]
+    viaMSP edit f =
+      only "msp" [runMSP probeLength ins q | b <- map edit (boxes (() <$ msp3 f)), Just v <- [KM.lookup "patcher" (boxAttrs b)], A.Success q <- [A.fromJSON v]]
 
-gen3 :: (Ins l -> Sig l 'Signal) -> Patch s (Node s "gen.codebox~" (InletRejects '[ 'Signal, 'Signal, 'Signal]) '[ 'Signal])
-gen3 f = gen @'[ 'Signal, 'Signal, 'Signal] (\(a :& b :& c :& HNil) -> f (a, b, c) :& HNil)
+single :: (Ins l -> Sig l 'Signal) -> Ins l -> HL (Sig l) '[ 'Signal]
+single f x = f x :& HNil
 
-msp3 :: (Ins 'NoLoop -> Sig 'NoLoop 'Signal) -> Patch s (Node s "probe" (InletRejects '[ 'Signal, 'Signal, 'Signal]) '[ 'Signal])
-msp3 f = msp @"probe" @'[ 'Signal, 'Signal, 'Signal] (\(a :& b :& c :& HNil) -> f (a, b, c) :& HNil)
+gen3 :: (Ins l -> HL (Sig l) outs) -> Patch s (Node s "gen.codebox~" (InletRejects '[ 'Signal, 'Signal, 'Signal]) outs)
+gen3 f = gen @'[ 'Signal, 'Signal, 'Signal] (\(a :& b :& c :& HNil) -> f (a, b, c))
 
--- | Samples compared per channel. The ramp stays below 4, so the signal
--- lower bound of @clipSignalBound@ stays below its upper bound.
+msp3 :: (Ins 'NoLoop -> HL (Sig 'NoLoop) outs) -> Patch s (Node s "probe" (InletRejects '[ 'Signal, 'Signal, 'Signal]) outs)
+msp3 f = msp @"probe" @'[ 'Signal, 'Signal, 'Signal] (\(a :& b :& c :& HNil) -> f (a, b, c))
+
+-- | Samples compared per channel. The ramp passes 4 at sample 32, so the
+-- signal lower bound of @clipSignalBound@ then exceeds its upper bound.
 probeLength :: Int
-probeLength = 32
+probeLength = 256
 
 stimulus :: Text
 stimulus =
@@ -150,25 +186,33 @@ probePatch wavPath = do
   outs <- fmap concat . mapM id $
     [ case probeBody p of
         Both f -> do
+          g <- gen3 (single f)
+          m <- msp3 (single f)
+          pure [(nodeId g, 0), (nodeId m, 0)]
+        GenOnly f -> (\g -> [(nodeId g, 0)]) <$> gen3 (single f)
+        Both3 f -> do
           g <- gen3 f
           m <- msp3 f
-          pure [nodeId g, nodeId m]
-        GenOnly f -> pure . nodeId <$> gen3 f
+          pure [(b, k) | b <- [nodeId g, nodeId m], k <- [0, 1, 2]]
+        MSPMirrored f -> do
+          m <- msp3 f
+          modifyBox (nodeId m) mirrorOutlets
+          pure [(nodeId m, k) | k <- [0, 1, 2]]
     | p <- probes
     ]
-  mapM_ feed outs
+  mapM_ feed (nubOrd (map fst outs))
   let nCh = length outs + 1
       recText = "record~ probe " <> T.pack (show nCh)
   rec <- addBox "newobj" nCh 1 (boxWidthFor 12 nCh recText, 22) (Just recText) (KM.fromList ["outlettype" .= ["signal" :: Text]])
   addLine (stim, 0) (rec, 0)
-  mapM_ (\(k, b) -> addLine (b, 0) (rec, k)) (zip [1 ..] outs)
+  mapM_ (\(k, src) -> addLine src (rec, k)) (zip [1 ..] outs)
   buf <- O.buffer_ ["probe", 1000, fromIntegral nCh]
   start <- O.loadbang [] >- trigger (TBang :& TBang :& HNil)
   dsp <- message "; dsp start"
   one <- message "1"
   done <- O.edge_ []
   addLine (stim, 3) (nodeId done, 0)
-  write <- message ("samptype float32, writewave " <> T.pack wavPath)
+  write <- message ("samptype float32, writewave " <> atomText (ASym (T.pack wavPath)))
   out @1 start ~> dsp
   out @0 start ~> one
   addLine (nodeId one, 0) (rec, 0)
@@ -193,12 +237,16 @@ readWav bs
               body = B.take size (B.drop 8 b)
               rest = B.drop (8 + size + size `mod` 2) b
            in case tag of
-                "fmt " ->
-                  let code = le16 body 0
-                      code' = if code == 0xFFFE then le16 body 24 else code
-                   in chunks rest (Just (code', le16 body 2, fromIntegral (le32 body 4), le16 body 14))
+                "fmt "
+                  | B.length body < 16 -> Left "fmt chunk too short"
+                  | le16 body 0 == 0xFFFE && B.length body < 26 -> Left "extensible fmt chunk too short"
+                  | otherwise ->
+                      let code = le16 body 0
+                          code' = if code == 0xFFFE then le16 body 24 else code
+                       in chunks rest (Just (code', le16 body 2, fromIntegral (le32 body 4), le16 body 14))
                 "data" -> case fmt of
                   Nothing -> Left "data before fmt"
+                  Just (_, nc, _, _) | nc < 1 -> Left "WAV has no channels"
                   Just (3, nc, rate, bits)
                     | bits == 32 -> Right (decode rate nc 4 (\o -> realToFrac (castWord32ToFloat (le32 body o))) body)
                     | bits == 64 -> Right (decode rate nc 8 (\o -> castWord64ToDouble (le64 body o)) body)
@@ -220,8 +268,11 @@ checkChannel :: Expect -> [Double] -> [Double] -> Either String ()
 checkChannel ex want got = case ex of
   Exact
     | length got < length want -> Left "recording too short"
-    | and (zipWith close want got) -> Right ()
-    | otherwise -> Left ("want " <> show (take 8 want) <> "\n got " <> show (take 8 got))
+    | otherwise -> case [i | (i, w, g) <- zip3 [0 :: Int ..] want got, not (close w g)] of
+        [] -> Right ()
+        (i : _) ->
+          let near = take 8 . drop (max 0 (i - 2))
+           in Left ("first difference at sample " <> show i <> "\nwant " <> show (near want) <> "\n got " <> show (near got))
   Range lo hi
     | all (\x -> lo <= x && x <= hi) got && any (/= head got) got -> Right ()
     | otherwise -> Left ("outside [" <> show lo <> ", " <> show hi <> "] or constant: " <> show (take 8 got))

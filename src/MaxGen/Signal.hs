@@ -69,7 +69,7 @@ import GHC.TypeLits (KnownSymbol, symbolVal)
 import MaxGen.Layout (boxWidthFor)
 import MaxGen.Objects qualified as O
 import MaxGen.Patch (Patch, addBox, addLine, runPatch)
-import MaxGen.Typed (Atom (..), HL (..), InletRejects, Msg (..), Node, Signature (..), atomText, hlength, hmap, unsafeNode)
+import MaxGen.Typed (Atom (..), HL (..), InletRejects, Msg (..), Node, Signature (..), atomText, hlength, hmap, inletBox, outletBox, subpatcherBox, unsafeNode)
 import MaxGen.Types (BoxId)
 import Prelude hiding (cycle, max, min, sqrt, tanh)
 import Prelude qualified as P
@@ -78,6 +78,7 @@ import Prelude qualified as P
 data Loop = NoLoop | Loop
 
 data Op = Add | Sub | Mul | Div | Min | Max | Cycle | Phasor | Noise Text | Tanh | Clip | Mtof | Abs | Sqrt | Delay Int | Biquad | Slide
+  | Gt | Switch -- ^ gen only: from 'lowerGen'
   deriving (Eq, Ord, Show)
 
 -- | The expression tree. @Hist n@ reads the delayed value of the enclosing
@@ -110,10 +111,12 @@ unsafeInput = Sig . Input
 
 -- * Construction
 
--- | 'App', folded when every argument is constant and the op is pure.
+-- | 'App', folded when every argument is constant, the op is pure and the
+-- result is finite: neither backend can write @Infinity@ or @NaN@ as a number.
 app :: Op -> [Term] -> Term
-app op ts = maybe (App op ts) Const (traverse constOf ts >>= fold op)
+app op ts = maybe (App op ts) Const (traverse constOf ts >>= fold op >>= finite)
   where
+    finite c = if isNaN c || isInfinite c then Nothing else Just c
     constOf = \case
       Const c -> Just c
       _ -> Nothing
@@ -127,10 +130,12 @@ fold op cs = case (op, cs) of
   (Min, [a, b]) -> Just (P.min a b)
   (Max, [a, b]) -> Just (P.max a b)
   (Tanh, [a]) -> Just (P.tanh a)
-  (Clip, [x, lo, hi]) -> Just (P.max lo (P.min hi x))
+  (Clip, [x, lo, hi]) -> Just (P.min hi (P.max lo x)) -- Max gives hi when lo > hi
   (Mtof, [m]) -> Just (440 * 2 ** ((m - 69) / 12))
   (Abs, [a]) -> Just (P.abs a)
   (Sqrt, [a]) | a >= 0 -> Just (P.sqrt a)
+  (Gt, [a, b]) -> Just (if a > b then 1 else 0)
+  (Switch, [c, a, b]) -> Just (if c /= 0 then a else b)
   _ -> Nothing -- oscillators, noise, division by zero
 
 un :: Op -> Sig l k -> Sig l k
@@ -173,7 +178,7 @@ min, max :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
 min = bin Min
 max = bin Max
 
--- | @clip lo hi x@
+-- | @clip lo hi x@. When @lo > hi@ the result is @hi@, as in Max.
 clip :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
 clip (Sig lo) (Sig hi) (Sig x) = Sig (app Clip [x, lo, hi])
 
@@ -326,6 +331,8 @@ genName = \case
   Mtof -> "mtof"
   Abs -> "abs"
   Sqrt -> "sqrt"
+  Gt -> "gt"
+  Switch -> "switch"
   op -> error ("MaxGen.Signal.genName: no gen function for " <> show op)
 
 -- | Inputs @Input 1..n@ for the declared inlet kinds, all signals.
@@ -375,15 +382,15 @@ biquadLoop ts@[x, a0, a1, a2, b1, b2] = Rec n 1 (sub' (sub' (add (add (mul a0 x)
     dly d t = app (Delay d) [t]
 biquadLoop ts = error ("MaxGen.Signal.biquadLoop: bad arity " <> show (length ts))
 
--- | @slide~@ as a History loop: @y + max(d, 0) / up' + min(d, 0) / down'@,
--- which adds an exact 0 for the branch not taken.
+-- | @slide~@ as a History loop: @y + d / max(switch(gt(d, 0), up, down), 1)@.
+-- It selects one slide value; summing a term per branch let a NaN in the
+-- unused one reach the output.
 slideLoop :: [Term] -> Term
-slideLoop ts@[x, up, down] = Rec n 1 (app Add [app Add [y, app Div [app Max [d, Const 0], atLeast1 up]], app Div [app Min [d, Const 0], atLeast1 down]])
+slideLoop ts@[x, up, down] = Rec n 1 (app Add [y, app Div [d, app Max [app Switch [app Gt [d, Const 0], up, down], Const 1]]])
   where
     n = freshLoop ts
     y = Hist n
     d = app Sub [x, y]
-    atLeast1 s = app Max [s, Const 1]
 slideLoop ts = error ("MaxGen.Signal.slideLoop: bad arity " <> show (length ts))
 
 -- | A loop id that neither shadows a loop variable the terms read nor
@@ -433,18 +440,15 @@ msp f = do
       outs = hmap term (f ins)
       nOut = length outs
       (inner, ()) = runPatch (mspBody nIn (compile outs))
-      txt = "p " <> T.pack (symbolVal (Proxy @name))
-  unsafeNode
-    <$> addBox "newobj" nIn nOut (boxWidthFor 12 (P.max nIn nOut) txt, 22) (Just txt)
-      (KM.fromList ["outlettype" .= replicate nOut T.empty, "patcher" .= inner])
+  unsafeNode <$> subpatcherBox (T.pack (symbolVal (Proxy @name))) nIn nOut inner
 
 mspBody :: Int -> Graph -> Patch t ()
 mspBody nIn (Graph nodes _ outs) = do
-  inlets <- replicateM nIn (addBox "inlet" 0 1 (30, 30) Nothing (KM.fromList ["outlettype" .= [T.empty]]))
+  inlets <- replicateM nIn inletBox
   let table = M.fromList nodes
       constOf i = case table M.! i of GConst c -> Just c; _ -> Nothing
   built <- go constOf inlets M.empty nodes
-  outlets <- forM outs $ \_ -> addBox "outlet" 1 0 (30, 30) Nothing KM.empty
+  outlets <- forM outs (const outletBox)
   sigs <- constSources constOf built outs
   zipWithM_ (\o v -> addLine (sigs M.! v, 0) (o, 0)) outlets outs
   where

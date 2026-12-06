@@ -54,6 +54,8 @@ spec = do
       count "noise()" (genOf (gen1 (\_ -> S.noise "a" + S.noise "b"))) `shouldBe` 2
     it "folds constant subexpressions" $
       genOf (gen1 (\_ -> S.mtof 69 * 2)) `shouldBe` "out1 = 880;\nunused_in1 = in1;\n"
+    it "does not fold to a non-finite constant" $
+      genOf (gen1 (\_ -> S.mtof 20000)) `shouldBe` "v1 = mtof(20000);\nout1 = v1;\nunused_in1 = in1;\n"
     it "compiles a loop to a History" $
       genOf (gen1 (\x -> feedback (\y -> x * 0.1 + y * 0.9)))
         `shouldBe` "History h1;\nv2 = in1 * 0.1;\nv5 = h1 * 0.9;\nv6 = v2 + v5;\nh1 = v6;\nout1 = v6;\n"
@@ -105,7 +107,7 @@ spec = do
       count "cycle~" (T.unwords [t | Just t <- fst (mspOf (msp1 (\x -> let v = voice x in v + v * 0.5)))]) `shouldBe` 2
 
   describe "py2max" $ do
-    py <- runIO (fmap (Py.Py2Max . words) <$> lookupEnv "MAXGEN_PY2MAX")
+    py <- runIO (fmap (Py.Py2Max . Py.splitCommand) <$> lookupEnv "MAXGEN_PY2MAX")
     it "validates a patch mixing control, gen and msp" $ case py of
       Nothing -> pendingWith "set MAXGEN_PY2MAX (make test does)"
       Just p -> do

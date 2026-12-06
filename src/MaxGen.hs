@@ -20,6 +20,6 @@ module MaxGen
 
 import MaxGen.Patch (loadPatch, savePatch)
 import MaxGen.Signal (Loop (..), Mono, Sig, SigS, Stereo, feedback, gen, msp)
-import MaxGen.Typed hiding (atomText, hlength, hmap, unsafeNode)
+import MaxGen.Typed hiding (atomText, hlength, hmap, inletBox, newObj, outletBox, subpatcherBox, unsafeNode)
 import MaxGen.Types
 import MaxGen.Variadic

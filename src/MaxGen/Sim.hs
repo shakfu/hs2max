@@ -30,10 +30,10 @@ module MaxGen.Sim
 
 import Data.Bits (shiftR)
 import Data.Char (isDigit)
-import Data.List (foldl', transpose)
+import Data.List (foldl', sortOn, transpose)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as M
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Sequence (Seq, (|>))
 import Data.Sequence qualified as Seq
 import Data.Text (Text)
@@ -88,10 +88,12 @@ opStep op st xs = case (op, xs, st) of
   (Min, [a, b], _) -> (min a b, st)
   (Max, [a, b], _) -> (max a b, st)
   (Tanh, [a], _) -> (tanh a, st)
-  (Clip, [x, lo, hi], _) -> (max lo (min hi x), st)
+  (Clip, [x, lo, hi], _) -> (min hi (max lo x), st) -- Max gives hi when lo > hi
   (Mtof, [m], _) -> (440 * 2 ** ((m - 69) / 12), st)
   (Abs, [a], _) -> (abs a, st)
   (Sqrt, [a], _) -> (if a < 0 then 0 else sqrt a, st)
+  (Gt, [a, b], _) -> (if a > b then 1 else 0, st)
+  (Switch, [c, a, b], _) -> (if c /= 0 then a else b, st)
   (Cycle, [f], IPhase p) -> (cos (2 * pi * p), IPhase (advance p f))
   (Phasor, [f], IPhase p) -> (p, IPhase (advance p f))
   (Phasor, [f], IPhaseGen p) -> let q = advance p f in (q, IPhaseGen q)
@@ -128,21 +130,18 @@ initAll = go 1
       Noise _ -> go (k + 1) rest (M.insert i (initInst op k) acc)
       _ -> go k rest (M.insert i (initInst op k) acc)
 
-sampleAt :: [[Double]] -> Int -> Int -> Double
-sampleAt inputs k t = case drop (k - 1) inputs of
-  (xs : _) -> fromMaybe 0 (lookupIx t xs)
-  [] -> 0
-  where
-    lookupIx i = \case
-      [] -> Nothing
-      (y : ys) -> if i == 0 then Just y else lookupIx (i - 1) ys
+-- | Sample @t@ of input @k@, 0 past its end. Inputs are 'Seq's so a lookup
+-- does not walk the list.
+sampleAt :: [Seq Double] -> Int -> Int -> Double
+sampleAt inputs k t = fromMaybe 0 (listToMaybe (drop (k - 1) inputs) >>= Seq.lookup t)
 
 -- * Reference
 
 -- | Run a compiled graph for @n@ samples; one sample list per output.
 evalGraph :: PhasorWrap -> Int -> [[Double]] -> Graph -> [[Double]]
-evalGraph wrap n inputs (Graph nodes loops outs) = transpose (go 0 inst0 M.empty)
+evalGraph wrap n inputs0 (Graph nodes loops outs) = transpose (go 0 inst0 M.empty)
   where
+    inputs = map Seq.fromList inputs0
     ops = [(i, op) | (i, GApp op _) <- nodes]
     inst0 = case wrap of
       WrapReference -> initAll ops M.empty
@@ -160,11 +159,12 @@ evalGraph wrap n inputs (Graph nodes loops outs) = transpose (go 0 inst0 M.empty
           GApp op args ->
             let (v, st) = opStep op (s M.! i) (map (e M.!) args)
              in (M.insert i v e, M.insert i st s)
-        hist' = foldl' (\m lv -> M.insertWith M.union (lvId lv) (M.singleton t (env M.! lvValue lv)) m) hist loops
+        -- keep the last d values: sample t + 1 reads t + 1 - d
+        hist' = foldl' (\m lv -> M.alter (Just . M.delete (t - lvDelay lv) . M.insert t (env M.! lvValue lv) . fromMaybe M.empty) (lvId lv) m) hist loops
 
 -- * gen code
 
-data GStmt = DeclHistory Text | DeclDelay Text | Assign Text GExpr | Write Text GExpr
+data GStmt = DeclHistory Text | DeclDelay Text Int | Assign Text GExpr | Write Text GExpr
   deriving (Show)
 
 data GExpr = GNum Double | GVar Text | GBin Text GExpr GExpr | GCall Text [GExpr] | GRead Text Int
@@ -172,7 +172,7 @@ data GExpr = GNum Double | GVar Text | GBin Text GExpr GExpr | GCall Text [GExpr
 
 -- | Run gen codebox text, the subset maxgen writes, for @n@ samples.
 runGen :: Int -> [[Double]] -> Text -> Either String [[Double]]
-runGen n inputs code = do
+runGen n inputs0 code = do
   stmts <- traverse parseStmt (filter (not . T.null) (map T.strip (T.lines (T.replace "\r\n" "\n" code))))
   let outNames = [o | Assign o _ <- stmts, "out" `T.isPrefixOf` o]
       hists0 = M.fromList [(h, 0) | DeclHistory h <- stmts]
@@ -187,14 +187,18 @@ runGen n inputs code = do
             pure (map (\o -> M.findWithDefault 0 o env) outOrder : rest)
   transpose <$> go 0 inst0 hists0 M.empty
   where
+    inputs = map Seq.fromList inputs0
     runSample t inst0 hists0 bufs0 stmts = foldl' (\acc (ix, s) -> acc >>= exec ix s) (Right (M.empty, inst0, hists0, bufs0)) (zip [0 ..] stmts)
       where
+        sizes = M.fromList [(d, size) | DeclDelay d size <- stmts]
         exec ix s (env, inst, hists, bufs) = case s of
           DeclHistory _ -> Right (env, inst, hists, bufs)
-          DeclDelay _ -> Right (env, inst, hists, bufs)
+          DeclDelay _ _ -> Right (env, inst, hists, bufs)
           Write d e -> do
             v <- eval env hists bufs e
-            Right (env, inst, hists, M.insertWith M.union d (M.singleton t v) bufs)
+            -- a Delay of size m reads at most m - 1 back
+            let prune = maybe id (\m -> M.delete (t - m)) (M.lookup d sizes)
+            Right (env, inst, hists, M.alter (Just . prune . M.insert t v . fromMaybe M.empty) d bufs)
           Assign x (GCall f args) | Just op <- genOp f -> do
             vs <- traverse (eval env hists bufs) args
             let (v0, st) = opStep op (inst M.! ix) vs
@@ -236,6 +240,8 @@ genOp = \case
   "mtof" -> Just Mtof
   "abs" -> Just Abs
   "sqrt" -> Just Sqrt
+  "gt" -> Just Gt
+  "switch" -> Just Switch
   "min" -> Just Min
   "max" -> Just Max
   _ -> Nothing
@@ -243,7 +249,8 @@ genOp = \case
 parseStmt :: Text -> Either String GStmt
 parseStmt line0
   | Just r <- T.stripPrefix "History " line = Right (DeclHistory (T.takeWhile (/= '(') r))
-  | Just r <- T.stripPrefix "Delay " line = Right (DeclDelay (T.takeWhile (/= '(') r))
+  | Just r <- T.stripPrefix "Delay " line, (d, size) <- T.breakOn "(" r =
+      Right (DeclDelay d (readInt (T.takeWhile (/= ')') (T.drop 1 size))))
   | (d, r) <- T.breakOn ".write(" line, not (T.null r) =
       Write d <$> parseExpr (T.dropEnd 1 (T.drop (T.length ".write(") r))
   | (x, r) <- T.breakOn " = " line, not (T.null r) = Assign x <$> parseExpr (T.drop 3 r)
@@ -276,9 +283,9 @@ readInt t = case reads (T.unpack t) of
 -- * MSP
 
 -- | Run an MSP patcher (the subset maxgen writes) for @n@ samples. Inlet
--- boxes are inputs and outlet boxes outputs, both in creation order.
+-- boxes are inputs and outlet boxes outputs, numbered by x as Max does.
 runMSP :: Int -> [[Double]] -> Patcher -> Either String [[Double]]
-runMSP n inputs p = do
+runMSP n inputs0 p = do
   order <- topo
   objs <- traverse objOf [(boxId b, b) | b <- order, boxMaxclass b == "newobj"]
   let objMap = M.fromList objs
@@ -300,9 +307,11 @@ runMSP n inputs p = do
         _ -> (env, inst)
   Right (transpose (go 0 inst0))
   where
+    inputs = map Seq.fromList inputs0
     bs = patBoxes p
-    inletIx = M.fromList (zip [boxId b | b <- bs, boxMaxclass b == "inlet"] [1 ..])
-    outlets = [b | b <- bs, boxMaxclass b == "outlet"]
+    ports k = sortOn (rx . boxRect) [b | b <- bs, boxMaxclass b == k]
+    inletIx = M.fromList (zip (map boxId (ports "inlet")) [1 ..])
+    outlets = ports "outlet"
     cords = M.fromListWith (flip (<>)) [((d, k), [s]) | Patchline (s, _) (d, k) _ <- patLines p]
     sources b k = M.findWithDefault [] (b, k) cords
     topo = loop [] (map boxId bs)

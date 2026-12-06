@@ -1377,16 +1377,6 @@
 "MAny"
 ]
 },
-"bondo": {
-"ins": [
-[],
-[]
-],
-"outs": [
-"MAny",
-"MAny"
-]
-},
 "borax": {
 "ins": [
 [
@@ -1403,26 +1393,6 @@
 "MAny",
 "MAny",
 "MAny",
-"MAny",
-"MAny"
-]
-},
-"bucket": {
-"ins": [
-[
-"Signal"
-]
-],
-"outs": [
-"MAny"
-]
-},
-"buddy": {
-"ins": [
-[],
-[]
-],
-"outs": [
 "MAny",
 "MAny"
 ]
@@ -1847,7 +1817,7 @@
 ],
 "outs": [
 "Signal",
-"Signal"
+"Bang"
 ]
 },
 "cverb~": {
@@ -1859,14 +1829,6 @@
 ],
 "outs": [
 "Signal"
-]
-},
-"cycle": {
-"ins": [
-[]
-],
-"outs": [
-"MAny"
 ]
 },
 "cycle~": {
@@ -2333,17 +2295,6 @@
 "Signal"
 ]
 },
-"fffb~": {
-"ins": [
-[]
-],
-"outs": [
-"Signal",
-"Signal",
-"Signal",
-"Signal"
-]
-},
 "fftinfo~": {
 "ins": [
 [
@@ -2799,15 +2750,6 @@
 "MAny",
 "MAny",
 "MAny"
-]
-},
-"gate~": {
-"ins": [
-[],
-[]
-],
-"outs": [
-"Signal"
 ]
 },
 "gen.codebox": {
@@ -5256,7 +5198,7 @@
 ],
 "outs": [
 "Signal",
-"Signal"
+"Bang"
 ]
 },
 "listbox": {
@@ -6184,16 +6126,6 @@
 "Signal"
 ]
 },
-"mtr": {
-"ins": [
-[],
-[]
-],
-"outs": [
-"MAny",
-"MAny"
-]
-},
 "multirange": {
 "ins": [
 [
@@ -6841,17 +6773,6 @@
 "Signal",
 "Signal",
 "MAny"
-]
-},
-"play~": {
-"ins": [
-[
-"Bang"
-]
-],
-"outs": [
-"Signal",
-"Signal"
 ]
 },
 "plot~": {
@@ -7639,16 +7560,6 @@
 ],
 "outs": [
 "MAny"
-]
-},
-"sfrecord~": {
-"ins": [
-[
-"Bang"
-]
-],
-"outs": [
-"Signal"
 ]
 },
 "shape~": {
@@ -8520,16 +8431,6 @@
 "MAny"
 ]
 },
-"tapout~": {
-"ins": [
-[
-"Bang"
-]
-],
-"outs": [
-"Signal"
-]
-},
 "techno~": {
 "ins": [
 [
@@ -9046,22 +8947,6 @@
 "outs": [
 "MAny",
 "MAny"
-]
-},
-"vst~": {
-"ins": [
-[],
-[]
-],
-"outs": [
-"Signal",
-"Signal",
-"Signal",
-"Signal",
-"Signal",
-"Signal",
-"Signal",
-"Signal"
 ]
 },
 "waveform~": {

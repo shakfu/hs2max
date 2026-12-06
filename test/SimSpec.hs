@@ -159,6 +159,11 @@ spec = do
     it "comb: an echo every 5 samples, halving" $
       run1 (S.feedbackN 5 (\y -> x + y * 0.5))
         `approx` [if t `mod` 5 == 0 then 0.5 ^ (t `div` 5) else 0 | t <- [0 .. nSamples - 1]]
+    -- y[t] = t - y[t-2] gives y[4k+2] = y[4k+3] = 2k + 2
+    it "renders 200000 samples in linear time" $
+      let inp = S.unsafeInput 1
+          outs = simulate 200000 [[fromIntegral t | t <- [0 .. 199999 :: Int]]] [S.delay 3 inp, S.feedbackN 2 (\y -> inp - y)]
+       in map (drop 199998) outs `shouldBe` [[199995, 199996], [100000, 100000]]
     it "delay shifts by its length" $
       run1 (S.delay 3 x) `approx` (replicate 3 0 <> take (nSamples - 3) impulse)
     it "phasor ramps by frequency / sample rate" $
@@ -190,6 +195,15 @@ spec = do
       property $ forAll inputsGen $ agree (\[a, b] -> (S.biquad 0.5 0.3 0.1 (-0.4) 0.2 a, S.biquad 1 (-1) 0 (-0.9997) 0 (a * b)))
     it "on slide with constant and signal slide values" $
       property $ forAll inputsGen $ agree (\[a, b] -> (S.slide 4 2 a, S.slide (b + 2) b a))
+    it "on slide when the slide value not taken is NaN" $
+      -- inf - inf is NaN; the input falls, so slide reads only down
+      let nan = let m = S.mtof 20000 + 0 * S.unsafeInput 1 in m - m
+          ins = [[-1, -2, -3, -4]]
+          f :: Sig l 'Signal -> Sig l 'Signal
+          f = S.slide nan 2
+       in case emitted (build (() <$ gen @Mono (\(x :& HNil) -> f x :& HNil))) of
+            ([code], _) -> runGen 4 ins code `shouldBe` Right (simulate 4 ins [f (S.unsafeInput 1)])
+            _ -> expectationFailure "no gen box"
     it "on biquad and slide inside a loop that they read (gen)" $
       property $ forAll inputsGen $ \ins ->
         let f :: [Sig 'Loop 'Signal] -> (Sig 'Loop 'Signal, Sig 'Loop 'Signal)
@@ -222,11 +236,23 @@ spec = do
         ([code], _) -> fmap (same ref) (runGen nSamples ins code) `shouldBe` Right True
         _ -> expectationFailure "no gen box"
 
+  describe "readWav" $
+    it "rejects a truncated fmt chunk" $
+      either id (const "parsed") (wavRate <$> readWav "RIFF\0\0\0\0WAVEfmt \16\0\0\0\3\0")
+        `shouldBe` "fmt chunk too short"
+
+  it "outletX expects the outletOrder msp outputs in reverse" $ do
+    let msp name = [w | (n, _, _, w) <- channels, (name <> "/msp/") `T.isPrefixOf` n]
+    msp "outletX" `shouldBe` reverse (msp "outletOrder")
+
   probeSpec
 
--- | Checks build/out/probe.wav, recorded by Max from @make probe@'s patch.
+-- | Checks a recording by Max of @make probe@'s patch: build/out/probe.wav
+-- if present, else the trimmed copy in test/data (@make probe-fixture@).
 probeSpec :: Spec
-probeSpec = describe "Max agrees with the simulator (build/out/probe.wav)" $ do
+probeSpec = describe "Max agrees with the simulator (probe.wav)" $ do
+  local <- runIO (doesFileExist "build/out/probe.wav")
+  let wavPath = if local then "build/out/probe.wav" else "test/data/probe.wav"
   have <- runIO (doesFileExist wavPath)
   wav <- if have then runIO (readWav <$> B.readFile wavPath) else pure (Left "missing")
   case wav of
@@ -236,11 +262,12 @@ probeSpec = describe "Max agrees with the simulator (build/out/probe.wav)" $ do
       let start = length (takeWhile (< 0.5) imp)
           aligned = map (take probeLength . drop start) recorded
       it ("finds the impulse (recorded at " <> show rate <> " Hz)") $
-        (start < length imp, length recorded) `shouldBe` (True, length channels)
+        (start < length imp, length recorded <= length channels) `shouldBe` (True, True)
+      -- New probes go last, so an older recording lacks only trailing channels.
       sequence_
-        [ it (T.unpack name <> ": " <> T.unpack question) (either expectationFailure pure (checkChannel ex want got))
-        | ((name, question, ex, want), got) <- zip channels aligned
+        [ it (T.unpack name <> ": " <> T.unpack question) $ case got of
+            Just xs -> either expectationFailure pure (checkChannel ex want xs)
+            Nothing -> pendingWith "not in this recording; run make probe and record again"
+        | ((name, question, ex, want), got) <- zip channels (map Just aligned <> repeat Nothing)
         ]
     Right _ -> it "reads the recording" (expectationFailure "no channels")
-  where
-    wavPath = "build/out/probe.wav"

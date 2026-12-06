@@ -20,11 +20,12 @@ from py2max.maxref.aliases import ALIASES
 KINDS = [("signal", "Signal"), ("bang", "Bang"), ("int", "MInt"), ("float", "MFloat"), ("list", "MList")]
 EMIT = {pt.SIGNAL: "Signal", pt.BANG: "Bang", pt.INT: "MInt", pt.FLOAT: "MFloat", pt.LIST: "MList", pt.ANY: "MAny"}
 
-# Hand-written in MaxGen.Typed / MaxGen.Variadic, or ports that follow content.
+# Hand-written in MaxGen.Typed / MaxGen.Variadic, or ports that follow
+# arguments or content. pt.has_fixed_ports covers the rest of those.
 SKIP = (
-    set(pt._ARG_RESOLVERS)
-    | set(pt._VARIABLE_IO)
-    | {"inlet", "outlet", "p", "patcher", "bpatcher", "message", "comment", "poly~"}
+    {"inlet", "outlet", "p", "patcher", "bpatcher", "message", "comment", "poly~"}
+    # port counts follow arguments, but py2max models them as fixed
+    | {"buddy", "bondo", "bucket", "cycle", "mtr", "gate~", "tapout~", "fffb~", "play~", "sfrecord~", "vst~"}
 )
 
 HS_KEYWORDS = {
@@ -64,7 +65,7 @@ def rejects(name: str, inlet: int) -> list:
 
 def describe(key: str):
     name = max_text(key)
-    if name in SKIP or key in SKIP or key.startswith("mc."):
+    if name in SKIP or key in SKIP or not (pt.has_fixed_ports(name) and pt.has_fixed_ports(key)):
         return None
     n_in, n_out = pt.port_counts(name, name)
     if n_in is None or n_out is None:
@@ -74,7 +75,7 @@ def describe(key: str):
     rect = d.get("patching_rect")
     otype = list(d.get("outlettype", []))[:n_out]
     otype += [""] * (n_out - len(otype))
-    info = parser._object_data(key) or {}
+    info = parser.get_object_info(key) or {}
     return {
         "key": key,
         "name": name,
