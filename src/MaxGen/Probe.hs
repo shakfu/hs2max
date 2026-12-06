@@ -16,7 +16,9 @@
 -- 2. a quarter of the sample rate, so oscillator results do not depend on it;
 -- 3. a ramp from -4 in steps of 0.25.
 --
--- Channel 1 records the impulse; the checker aligns on it.
+-- Channel 1 records the impulse; the checker aligns on it. A fourth output
+-- rises at sample 8192 and triggers the WAV write, so a slow audio device
+-- start cannot write the buffer before it holds the stimulus.
 module MaxGen.Probe
   ( Probe (..)
   , Body (..)
@@ -80,6 +82,10 @@ probes =
   , Probe "reverseSub" "constant minus signal (!-~)" (Both (\(_, _, r) -> 1 - r)) Exact
   , Probe "reverseDiv" "constant over signal (!/~)" (Both (\(_, _, r) -> 2 / (r + 0.1))) Exact
   , Probe "noise" "noise range is [-1, 1]" (Both (\_ -> S.noise "a")) (Range (-1) 1)
+  , Probe "biquad" "biquad~ difference equation and coefficient order" (Both (\(i, _, _) -> S.biquad 0.5 0.3 0.1 (-0.4) 0.2 i)) Exact
+  , Probe "slide" "slide~ up then down" (Both (\(i, _, _) -> S.slide 4 2 i)) Exact
+  , Probe "slideSignal" "slide~ with a signal slide-up value" (Both (\(_, _, r) -> S.slide (r + 6) 3 r)) Exact
+  , Probe "slideBelowOne" "slide values below 1, including 0, act as 1" (Both (\(_, _, r) -> S.slide 0.5 0 r)) Exact
   , Probe "history" "History: one-pole lowpass" (GenOnly (\(i, _, _) -> feedback (\y -> i * 0.1 + y * 0.9))) Exact
   , Probe "comb" "Delay in a loop: read(5) before write" (GenOnly (\(i, _, _) -> feedbackN 5 (\y -> i + y * 0.5))) Exact
   ]
@@ -131,14 +137,15 @@ stimulus =
     , "out1 = on - max(0, min(1, t));"
     , "out2 = on * samplerate / 4;"
     , "out3 = on * (t * 0.25 - 4);"
+    , "out4 = n >= 8192;"
     , "n = n + 1;"
     ]
 
 -- | The probe patch; it writes a float WAV to @wavPath@ (absolute) when opened.
 probePatch :: FilePath -> Patch s ()
 probePatch wavPath = do
-  comment "Opening this patch turns DSP on, records for 1 s, and writes the WAV."
-  stim <- rawGen 0 3 stimulus
+  comment "Opening this patch turns DSP on, records, and writes the WAV 8192 samples after DSP starts."
+  stim <- rawGen 0 4 stimulus
   let feed b = mapM_ (\k -> addLine (stim, k) (b, k)) [0, 1, 2]
   outs <- fmap concat . mapM id $
     [ case probeBody p of
@@ -159,13 +166,13 @@ probePatch wavPath = do
   start <- O.loadbang [] >- trigger (TBang :& TBang :& HNil)
   dsp <- message "; dsp start"
   one <- message "1"
-  wait <- O.delay [1500]
+  done <- O.edge_ []
+  addLine (stim, 3) (nodeId done, 0)
   write <- message ("samptype float32, writewave " <> T.pack wavPath)
   out @1 start ~> dsp
   out @0 start ~> one
-  out @0 start ~> wait
   addLine (nodeId one, 0) (rec, 0)
-  wait ~> write
+  done ~> write
   write ~> buf
 
 -- * WAV

@@ -8,6 +8,9 @@ module MaxGen
   , module MaxGen.Types
   , Sig
   , Loop (..)
+  , SigS
+  , Mono
+  , Stereo
   , gen
   , msp
   , feedback
@@ -16,7 +19,7 @@ module MaxGen
   ) where
 
 import MaxGen.Patch (loadPatch, savePatch)
-import MaxGen.Signal (Loop (..), Sig, feedback, gen, msp)
+import MaxGen.Signal (Loop (..), Mono, Sig, SigS, Stereo, feedback, gen, msp)
 import MaxGen.Typed hiding (atomText, hlength, hmap, unsafeNode)
 import MaxGen.Types
 import MaxGen.Variadic

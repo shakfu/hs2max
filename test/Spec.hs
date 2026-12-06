@@ -167,6 +167,13 @@ main = do
         code `shouldNotBe` ExitSuccess
         err `shouldSatisfy` (expect `isInfixOf`)
 
+    describe "must compile" $
+      it "SigS, Mono and Stereo without DataKinds" $ do
+        let exts = [if e == "-XDataKinds" then "-XNoDataKinds" else e | e <- ghcExts]
+        (code, _, err) <-
+          readProcessWithExitCode "cabal" (["exec", "-v0", "--", "ghc", "-fno-code"] <> exts <> ["test/pass/NoDataKinds.hs"]) ""
+        (code, err) `shouldBe` (ExitSuccess, "")
+
     describe "JSON" $ do
       it "decodes an encoded build unchanged" $
         eitherDecode (encode quickStart) `shouldBe` Right quickStart

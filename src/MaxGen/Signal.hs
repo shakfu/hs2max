@@ -20,11 +20,16 @@ module MaxGen.Signal
   ( -- * Expressions
     Sig
   , Loop (..)
+  , SigS
+  , Mono
+  , Stereo
   , cycle
   , phasor
   , noise
   , tanh
   , clip
+  , biquad
+  , slide
   , mtof
   , sqrt
   , min
@@ -72,7 +77,7 @@ import Prelude qualified as P
 -- | Whether an expression contains a feedback loop.
 data Loop = NoLoop | Loop
 
-data Op = Add | Sub | Mul | Div | Min | Max | Cycle | Phasor | Noise Text | Tanh | Clip | Mtof | Abs | Sqrt | Delay Int
+data Op = Add | Sub | Mul | Div | Min | Max | Cycle | Phasor | Noise Text | Tanh | Clip | Mtof | Abs | Sqrt | Delay Int | Biquad | Slide
   deriving (Eq, Ord, Show)
 
 -- | The expression tree. @Hist n@ reads the delayed value of the enclosing
@@ -84,6 +89,15 @@ data Term = Const Double | Input Int | App Op [Term] | Hist Int | Rec Int Int Te
 type Sig :: Loop -> Msg -> Type
 data Sig l k where
   Sig :: Term -> Sig l 'Signal
+
+-- | Synonyms that spare call sites @DataKinds@: @SigS l@, @gen \@Mono@.
+type SigS :: Loop -> Type
+type SigS l = Sig l 'Signal
+
+type Mono :: [Msg]
+type Mono = '[ 'Signal]
+type Stereo :: [Msg]
+type Stereo = '[ 'Signal, 'Signal]
 
 term :: Sig l k -> Term
 term (Sig t) = t
@@ -162,6 +176,18 @@ max = bin Max
 -- | @clip lo hi x@
 clip :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
 clip (Sig lo) (Sig hi) (Sig x) = Sig (app Clip [x, lo, hi])
+
+-- | @biquad a0 a1 a2 b1 b2 x@, as @biquad~@:
+-- @y = a0*x + a1*x[-1] + a2*x[-2] - b1*y[-1] - b2*y[-2]@. No loop in the
+-- type: MSP runs it as one object, gen as a History. Coefficients are
+-- numbers: @biquad~@ reads a signal coefficient once per vector.
+biquad :: Double -> Double -> Double -> Double -> Double -> Sig l 'Signal -> Sig l 'Signal
+biquad a0 a1 a2 b1 b2 (Sig x) = Sig (app Biquad (x : map Const [a0, a1, a2, b1, b2]))
+
+-- | @slide up down x@, as @slide~@: @y = y[-1] + (x - y[-1]) / s@, with
+-- @s = up@ when @x@ rises and @down@ when it falls. Values below 1 act as 1.
+slide :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
+slide (Sig up) (Sig down) (Sig x) = Sig (app Slide [x, up, down])
 
 -- | A one-sample feedback loop: @feedback (\\y -> x * 0.1 + y * 0.9)@ is a
 -- one-pole lowpass. @y@ is the output one sample earlier, 0 at the start.
@@ -300,7 +326,7 @@ genName = \case
   Mtof -> "mtof"
   Abs -> "abs"
   Sqrt -> "sqrt"
-  op -> error ("MaxGen.Signal.genName: infix op " <> show op)
+  op -> error ("MaxGen.Signal.genName: no gen function for " <> show op)
 
 -- | Inputs @Input 1..n@ for the declared inlet kinds, all signals.
 class MkInputs (ks :: [Msg]) where
@@ -313,7 +339,7 @@ instance (k ~ 'Signal, MkInputs ks) => MkInputs (k ': ks) where
   mkInputs i = Sig (Input i) :& mkInputs @ks (i + 1)
 
 -- | A @gen.codebox~@ computing the outputs from the inputs. Loops allowed.
--- @gen \@'[ 'Signal] (\\(f :& HNil) -> S.cycle f * 0.2 :& HNil)@
+-- @gen \@Mono (\\(f :& HNil) -> S.cycle f * 0.2 :& HNil)@
 gen ::
   forall ins outs l s.
   MkInputs ins =>
@@ -325,14 +351,51 @@ gen f = do
 
 -- | Rewrite operations whose gen operator differs from MSP (measured by
 -- @make probe@): gen @phasor@ runs a sample ahead of @phasor~@, and gen
--- @sqrt@ of a negative is NaN where @sqrt~@ gives 0.
+-- @sqrt@ of a negative is NaN where @sqrt~@ gives 0. Expand @biquad@ and
+-- @slide@, which have no single gen operator, into loops.
 lowerGen :: Term -> Term
 lowerGen = \case
   App Phasor [f] -> App (Delay 1) [App Phasor [lowerGen f]]
   App Sqrt [x] -> App Sqrt [App Max [lowerGen x, Const 0]]
+  App Biquad ts -> biquadLoop (map lowerGen ts)
+  App Slide ts -> slideLoop (map lowerGen ts)
   App op ts -> App op (map lowerGen ts)
   Rec n d b -> Rec n d (lowerGen b)
   t -> t
+
+-- | @biquad~@ as a History loop, in 'opStep''s order of operations.
+biquadLoop :: [Term] -> Term
+biquadLoop ts@[x, a0, a1, a2, b1, b2] = Rec n 1 (sub' (sub' (add (add (mul a0 x) (mul a1 (dly 1 x))) (mul a2 (dly 2 x))) (mul b1 y)) (mul b2 (dly 1 y)))
+  where
+    n = freshLoop ts
+    y = Hist n
+    add a b = app Add [a, b]
+    sub' a b = app Sub [a, b]
+    mul a b = app Mul [a, b]
+    dly d t = app (Delay d) [t]
+biquadLoop ts = error ("MaxGen.Signal.biquadLoop: bad arity " <> show (length ts))
+
+-- | @slide~@ as a History loop: @y + max(d, 0) / up' + min(d, 0) / down'@,
+-- which adds an exact 0 for the branch not taken.
+slideLoop :: [Term] -> Term
+slideLoop ts@[x, up, down] = Rec n 1 (app Add [app Add [y, app Div [app Max [d, Const 0], atLeast1 up]], app Div [app Min [d, Const 0], atLeast1 down]])
+  where
+    n = freshLoop ts
+    y = Hist n
+    d = app Sub [x, y]
+    atLeast1 s = app Max [s, Const 1]
+slideLoop ts = error ("MaxGen.Signal.slideLoop: bad arity " <> show (length ts))
+
+-- | A loop id that neither shadows a loop variable the terms read nor
+-- collides with a loop inside them.
+freshLoop :: [Term] -> Int
+freshLoop = (1 +) . maximum . (0 :) . map top
+  where
+    top = \case
+      Rec m _ b -> P.max m (top b)
+      Hist m -> m
+      App _ ts -> maximum (0 : map top ts)
+      _ -> 0
 
 -- | A @gen.codebox~@ with hand-written code and stated port counts; unchecked.
 rawGen :: Int -> Int -> Text -> Patch s BoxId
@@ -417,6 +480,8 @@ mspPlan :: Op -> [(Int, Maybe Double)] -> (Text, [Double], [(Int, Int)])
 mspPlan op args = case (op, args) of
   (Noise _, []) -> ("noise~", [], [])
   (Delay n, [(x, _)]) -> ("delay~", [fromIntegral n, fromIntegral n], [(x, 0)])
+  (Biquad, (x, _) : cs) -> withParams "biquad~" 0 x cs
+  (Slide, (x, _) : cs) -> withParams "slide~" 1 x cs
   (_, [(_, Just c)]) | op `elem` [Cycle, Phasor] -> (oscName, [c], [])
   (_, [(x, _)]) -> (unaryName, [], [(x, 0)])
   (Clip, [(x, _), lo, hi]) ->
@@ -446,6 +511,8 @@ mspPlan op args = case (op, args) of
       Max -> "maximum~"
       _ -> error ("MaxGen.Signal.mspPlan: not binary: " <> show op)
     revName = if op == Sub then "!-~" else "!/~"
+    -- constants as arguments (@dflt@ under a cord); signals to inlets 1..
+    withParams name dflt x cs = (name, [fromMaybe dflt c | (_, c) <- cs], (x, 0) : [(j, k) | ((j, Nothing), k) <- zip cs [1 ..]])
 
 -- | An MSP box; port counts come from the generated signatures.
 mspBox :: Text -> [Double] -> Patch t BoxId

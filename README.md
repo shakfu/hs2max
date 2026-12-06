@@ -2,7 +2,7 @@
 
 Typed Max/MSP patch generation on top of [py2max](https://github.com/shakfu/py2max).
 
-A cord between incompatible ports is a compile error. py2max lays out, validates, renders and packages the result.
+A patchline between incompatible ports is a compile error. py2max lays out, validates, renders and packages the result.
 
 ```haskell
 {-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}
@@ -34,7 +34,7 @@ main = do
 
 maxgen code needs three extensions:
 
-- `DataKinds`, for port types such as `'Signal` and `inl @1`.
+- `DataKinds`, for port types such as `'Signal` and `inl @1`. The synonyms `SigS`, `Mono` and `Stereo` avoid it in signal types and `gen` calls.
 - `MonoLocalBinds`, so GHC does not warn on matching inputs like `\(f :& HNil)`.
 - `OverloadedStrings`, for `Text` arguments such as `raw "myext 1 2"`.
 
@@ -79,18 +79,18 @@ import MaxGen.Py2Max qualified as Py
 import MaxGen.Signal qualified as S
 
 -- Two detuned oscillators, soft-clipped. Usable in either backend.
-voice :: Sig l 'Signal -> Sig l 'Signal
+voice :: SigS l -> SigS l
 voice f = S.tanh ((S.cycle f + S.cycle (f * 1.005)) * 0.4)
 
 -- One-pole lowpass: a one-sample loop, so gen~ only.
-smooth :: Sig 'Loop 'Signal -> Sig 'Loop 'Signal
+smooth :: SigS 'Loop -> SigS 'Loop
 smooth x = feedback (\y -> x * 0.1 + y * 0.9)
 
 synth :: Patch s ()
 synth = do
   pitch <- O.toggle [] >- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
-  left <- gen @'[ 'Signal] $ \(f :& HNil) -> smooth (voice f) :& HNil
-  right <- msp @"voice" @'[ 'Signal] $ \(f :& HNil) -> voice (f * 0.5) :& HNil
+  left <- gen @Mono $ \(f :& HNil) -> smooth (voice f) :& HNil
+  right <- msp @"voice" @Mono $ \(f :& HNil) -> voice (f * 0.5) :& HNil
   speakers <- O.ezdac_ []
   pitch ~> left
   pitch ~> right
@@ -128,6 +128,37 @@ out1 = v14;
 - `feedback` is a one-sample loop, compiled to a gen `History`. `feedbackN d` loops through a `d`-sample gen `Delay`, e.g. a comb filter or Karplus-Strong. Both set the `'Loop` index. `msp` accepts only `'NoLoop`, so a loop in MSP fails with `Expected: Sig NoLoop Signal`.
 - `delay d x` delays without a loop, so both backends take it (`delay~` in MSP).
 - Operators: `+ - * /`, `abs`, `min`, `max`, `cycle`, `phasor`, `noise`, `tanh`, `clip`, `mtof`, `sqrt`, `delay`. Each means the same in both backends, checked in Max by `make probe` (see Simulator).
+- Filters: `biquad a0 a1 a2 b1 b2 x` (`biquad~`) and `slide up down x` (`slide~`). They need no `feedback`, so both backends take them; gen expands each into a `History` loop. `biquad` coefficients are numbers: `biquad~` reads a signal coefficient once per vector, with `smooth` on or off. Slide values are time constants in samples.
+
+  ```haskell
+  -- One-pole lowpass. b1 is subtracted, so a pole at 0.9 is b1 = -0.9.
+  onePole :: SigS l -> SigS l
+  onePole = S.biquad 0.1 0 0 (-0.9) 0
+
+  -- DC blocker: y = x - x[-1] + 0.9997 y[-1].
+  dcBlock :: SigS l -> SigS l
+  dcBlock = S.biquad 1 (-1) 0 (-0.9997) 0
+
+  -- Lowpass from the Audio EQ Cookbook, at a sample rate fixed at build time.
+  lowpass :: Double -> Double -> Double -> SigS l -> SigS l
+  lowpass sr hz q = S.biquad (b0 / a0) (b1 / a0) (b0 / a0) (a1 / a0) (a2 / a0)
+    where
+      w = 2 * pi * hz / sr
+      alpha = sin w / (2 * q)
+      b0 = (1 - cos w) / 2
+      b1 = 1 - cos w
+      a0 = 1 + alpha
+      a1 = -2 * cos w
+      a2 = 1 - alpha
+
+  -- Envelope follower: rises with a 10-sample time constant, falls with 4800.
+  follower :: SigS l -> SigS l
+  follower x = S.slide 10 4800 (abs x)
+
+  -- Portamento: a pitch glides to each new value over about 2400 samples.
+  glide :: SigS l -> SigS l
+  glide = S.slide 2400 2400
+  ```
 - Limit: the compiler walks the expanded expression tree. A value reused many levels deep is walked once per use.
 
 ## Simulator
@@ -161,9 +192,9 @@ The interpreters share arithmetic and oscillator code. `runGen` and `runMSP` add
 
 Because of the last row, the random tests compare MSP with `simulateMSP`, which uses `phasor~`'s wrap rule. Gen is compared with `simulate`. A frequency that changes sign can land the phase on exactly 1.
 
-The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`.
+The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1.
 
-To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 33 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since.
+To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 41 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since.
 
 ## Where the types stop
 

@@ -22,6 +22,7 @@ data UOp = UTanh | UAbs | USqrt | UMtof | UCycle | UPhasor deriving (Show, Enum,
 
 -- | An expression over inputs 1 and 2. 'EY' reads the innermost loop.
 data E = EIn Int | EC Double | EB BOp E E | EU UOp E | EClip E E E | ENoise Int | EDelay Int E | ELoop Int E | EY
+  | EBiquad [Double] E | ESlide E E E
   deriving (Show)
 
 genE :: Bool -> Int -> Gen E
@@ -34,10 +35,14 @@ genE loops n
         , (3, EU <$> arbitraryBoundedEnum <*> sub)
         , (1, EClip <$> sub <*> sub <*> sub)
         , (1, EDelay <$> choose (1, 4) <*> sub)
+        , (1, EBiquad <$> elements stable <*> sub)
+        , (1, ESlide <$> sub <*> sub <*> sub)
         ]
           <> [(2, ELoop <$> choose (1, 3) <*> genE loops (n - 1)) | loops]
   where
     sub = genE loops (n `div` 2)
+    -- lowpass, a two-pole resonator, and a DC blocker
+    stable = [[0.1, 0, 0, -0.9, 0], [0.5, 0.3, 0.1, -0.4, 0.2], [1, -1, 0, -0.9997, 0]]
     leaf =
       frequency $
         [ (3, EIn <$> choose (1, 2))
@@ -59,6 +64,9 @@ toSig loop ins = go
       ENoise k -> S.noise (if k == 0 then "a" else "b")
       EDelay d a -> S.delay d (go ys a)
       ELoop d body -> loop d (\y -> go (y : ys) body)
+      EBiquad [a0, a1, a2, b1, b2] a -> S.biquad a0 a1 a2 b1 b2 (go ys a)
+      EBiquad cs _ -> error ("EBiquad: " <> show cs)
+      ESlide u d a -> S.slide (go ys u) (go ys d) (go ys a)
       EY -> case ys of
         (y : _) -> y
         [] -> ins !! 0
@@ -98,6 +106,12 @@ emitted (MaxPat p) =
 -- | Reference, gen and (for loop-free graphs) MSP outputs of two outputs.
 viaGen :: (forall l. [Sig l 'Signal] -> (Sig l 'Signal, Sig l 'Signal)) -> [[Double]] -> Either String [[Double]]
 viaGen f ins = case emitted (build (() <$ gen @'[ 'Signal, 'Signal] (\(a :& b :& HNil) -> let (x, y) = f [a, b] in x :& y :& HNil))) of
+  ([code], _) -> runGen nSamples ins code
+  _ -> Left "no gen box"
+
+-- | 'viaGen' for expressions with loops.
+viaGenLoop :: ([Sig 'Loop 'Signal] -> (Sig 'Loop 'Signal, Sig 'Loop 'Signal)) -> [[Double]] -> Either String [[Double]]
+viaGenLoop f ins = case emitted (build (() <$ gen @Stereo (\(a :& b :& HNil) -> let (x, y) = f [a, b] in x :& y :& HNil))) of
   ([code], _) -> runGen nSamples ins code
   _ -> Left "no gen box"
 
@@ -151,6 +165,16 @@ spec = do
       take 5 (run1 (S.phasor 12000)) `approx` [0, 0.25, 0.5, 0.75, 0]
     it "cycle is a cosine" $
       take 3 (run1 (S.cycle 12000)) `approx` [1, cos (pi / 2), -1]
+    it "biquad as a one-pole lowpass: b1 is subtracted" $
+      run1 (S.biquad 0.1 0 0 (-0.9) 0 x) `approx` [0.1 * 0.9 ^ t | t <- [0 .. nSamples - 1]]
+    it "biquad feedforward taps a0 a1 a2" $
+      run1 (S.biquad 1 0.5 0.25 0 0 x) `approx` ([1, 0.5, 0.25] <> replicate (nSamples - 3) 0)
+    it "biquad b2 reads y two samples back" $
+      run1 (S.biquad 1 0 0 0 (-0.5) x) `approx` [if even t then 0.5 ^ (t `div` 2) else 0 | t <- [0 .. nSamples - 1]]
+    it "slide rises by 1/up and falls by 1/down" $
+      run1 (S.slide 4 2 x) `approx` [0.25 * 0.5 ^ t | t <- [0 .. nSamples - 1]]
+    it "slide values below 1 act as 1" $
+      run1 (S.slide 0.5 0 x) `approx` impulse
 
   describe "backends agree with the reference" $ do
     it "on arithmetic with constants on either side" $
@@ -162,6 +186,18 @@ spec = do
         let n = S.noise "a"
             o = S.cycle (S.mtof (a * 10 + 60))
          in (o + n + n, S.delay 2 (o * S.phasor b) + 0.5)
+    it "on biquad" $
+      property $ forAll inputsGen $ agree (\[a, b] -> (S.biquad 0.5 0.3 0.1 (-0.4) 0.2 a, S.biquad 1 (-1) 0 (-0.9997) 0 (a * b)))
+    it "on slide with constant and signal slide values" $
+      property $ forAll inputsGen $ agree (\[a, b] -> (S.slide 4 2 a, S.slide (b + 2) b a))
+    it "on biquad and slide inside a loop that they read (gen)" $
+      property $ forAll inputsGen $ \ins ->
+        let f :: [Sig 'Loop 'Signal] -> (Sig 'Loop 'Signal, Sig 'Loop 'Signal)
+            -- the outer loop's value differs from the inner one, so reading the wrong one shows
+            f [a, b] = (feedback (\y -> S.biquad 0.5 0 0 0.3 0 (a + y * 0.5) * 0.5), feedback (\y -> S.slide 3 (y + b) (a + y) + 0.25))
+            f _ = error "two inputs"
+            ref = simulate nSamples ins (let (p, q) = f inputs2 in [p, q])
+         in fmap (same ref) (viaGenLoop f ins) === Right True
     it "on a constant output" $
       property $ forAll inputsGen $ agree (\_ -> (0.25, S.mtof 69))
     it "on random loop-free expressions" $

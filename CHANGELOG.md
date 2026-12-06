@@ -4,6 +4,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- `SigS`, `Mono` and `Stereo` synonyms: `SigS l` is `Sig l 'Signal`, `Mono` and `Stereo` are signal port lists. Signal types and `gen @Mono` compile without `DataKinds`; `msp @"name"` still needs it for the name.
+
+- `biquad` and `slide` signal filters, as `biquad~` and `slide~` in MSP and as `History` loops in gen. Their type has no `'Loop`, so a filter alone does not make an expression gen-only. Slide values below 1, including 0, act as 1, as measured in Max: the `slide~` reference does not say.
+
+  `biquad` coefficients are numbers, not signals. Measured in Max, `biquad~` reads a signal coefficient once per vector. With `smooth 1`, the default, it ramps to the new value across the vector; with `smooth 0` it holds it. Neither matches gen, which would read it every sample.
+
+### Changed
+
+- The probe patch writes its WAV 8192 samples after DSP starts, triggered by `edge~` from the stimulus, not 1.5 s after loadbang. With a slow audio device start, the timer wrote the buffer before it held the stimulus.
+
 ## [0.1.0]
 
 ### Added

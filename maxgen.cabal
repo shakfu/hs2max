@@ -10,6 +10,7 @@ extra-doc-files:    README.md
 extra-source-files: test/data/*.maxpat
                     test/data/oracle.json
                     test/fail/*.hs
+                    test/pass/*.hs
 
 common shared
   default-language: GHC2021

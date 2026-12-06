@@ -3,8 +3,9 @@
 -- 'evalGraph' runs a compiled graph. 'runGen' runs gen code text and
 -- 'runMSP' runs an MSP patcher; each parses what the backend wrote rather
 -- than re-reading the graph, so comparing them with 'evalGraph' checks the
--- code generators. All three share 'opStep' for arithmetic and oscillators:
--- the comparison tests translation, not Max's DSP.
+-- code generators. All three share 'opStep' for arithmetic, oscillators and
+-- filters: the comparison tests translation, not Max's DSP. gen has no filter
+-- operators, so its comparison also checks the History expansion.
 --
 -- The reference ('evalGraph') runs at 48 kHz. @cycle@ and @phasor@ output
 -- the phase, then advance it, wrapping into [0, 1). Division by zero and the
@@ -62,6 +63,8 @@ data PhasorWrap = WrapReference | WrapMSP
 
 -- | Per-instance state of a stateful operation.
 data Inst = INone | IPhase !Double | IPhaseGen !Double | IPhaseMSP !Double | IRng !Word64 | IBuf !(Seq Double)
+  | IBiquad !Double !Double !Double !Double -- ^ x[-1] x[-2] y[-1] y[-2]
+  | ISlide !Double -- ^ y[-1]
   deriving (Eq, Show)
 
 -- | Initial state; @k@ seeds a noise generator.
@@ -71,6 +74,8 @@ initInst op k = case op of
   Phasor -> IPhase 0
   Noise _ -> IRng k
   Delay n -> IBuf (Seq.replicate n 0)
+  Biquad -> IBiquad 0 0 0 0
+  Slide -> ISlide 0
   _ -> INone
 
 -- | One sample of an operation: inputs in argument order.
@@ -95,6 +100,12 @@ opStep op st xs = case (op, xs, st) of
   (Delay _, [x], IBuf b) -> case Seq.viewl b of
     y Seq.:< rest -> (y, IBuf (rest |> x))
     Seq.EmptyL -> (x, st)
+  (Biquad, [x, a0, a1, a2, b1, b2], IBiquad x1 x2 y1 y2) ->
+    let y = a0 * x + a1 * x1 + a2 * x2 - b1 * y1 - b2 * y2 in (y, IBiquad x x1 y y1)
+  (Slide, [x, up, down], ISlide y1) ->
+    let d = x - y1
+        y = y1 + d / (if d > 0 then max up 1 else max down 1)
+     in (y, ISlide y)
   _ -> error ("MaxGen.Sim.opStep: bad call " <> show (op, length xs, st))
   where
     advance p f
@@ -330,6 +341,8 @@ mspOp name = case name of
   "sig~" -> Just (\as -> (Add, as, \inp a -> [fromMaybe (arg 0 a) (inp 0), 0]))
   "clip~" -> Just (\as -> (Clip, as, \inp a -> [fromMaybe 0 (inp 0), fromMaybe (arg 0 a) (inp 1), fromMaybe (arg 1 a) (inp 2)]))
   "delay~" -> Just (\as -> (Delay (round (arg 1 as)), as, \inp _ -> [fromMaybe 0 (inp 0)]))
+  "biquad~" -> params Biquad 5 0
+  "slide~" -> params Slide 2 1
   _ -> Nothing
   where
     arg :: Int -> [Double] -> Double
@@ -337,3 +350,5 @@ mspOp name = case name of
     bin op order = Just (\as -> (op, as, \inp a -> order [fromMaybe 0 (inp 0), fromMaybe (arg 0 a) (inp 1)]))
     osc op = Just (\as -> (op, as, \inp a -> [fromMaybe (arg 0 a) (inp 0)]))
     un op = Just (\as -> (op, as, \inp _ -> [fromMaybe 0 (inp 0)]))
+    -- input, then @n@ parameters: inlet k+1, else argument k, else @dflt@
+    params op n dflt = Just (\as -> (op, as, \inp a -> fromMaybe 0 (inp 0) : [fromMaybe (fromMaybe dflt (lookup k (zip [0 ..] a))) (inp (k + 1)) | k <- [0 .. n - 1]]))
