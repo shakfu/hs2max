@@ -35,7 +35,9 @@ main = do
 maxgen code needs three extensions:
 
 - `DataKinds`, for port types such as `'Signal` and `inl @1`. The synonyms `SigS`, `Mono` and `Stereo` avoid it in signal types and `gen` calls.
+
 - `MonoLocalBinds`, so GHC does not warn on matching inputs like `\(f :& HNil)`.
+
 - `OverloadedStrings`, for `Text` arguments such as `raw "myext 1 2"`.
 
 ## What the types check
@@ -51,7 +53,9 @@ maxgen code needs three extensions:
 | `toggle [1]` (arguments to a UI box) | `No instance for Num Pair` |
 
 - **Objects:** each of the 873 constructors in `MaxGen.Objects` has a type that lists its inlet rejections and outlet kinds.
+
 - **Variadic objects:** `trigger`, `pack`, `unpack`, `route`, `select`, `gate`, `dac~` and `adc~` take their port types from their arguments.
+
 - **Subpatchers:** a subpatcher is a function from its inlets to its outlets. Its inner patcher has its own scope, as `runST` does:
 
   ```haskell
@@ -62,6 +66,7 @@ maxgen code needs three extensions:
   ```
 
 - **Escape hatch:** `raw @2 @1 "myext 1 2"` gives an unchecked box.
+
 - **Runtime errors:** a cord cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` below 1, a negative `delay`, `signum` on a signal, arithmetic on `Atom`, and `unsafeInput` past the declared inputs of `msp`.
 
 ## Signal expressions
@@ -107,7 +112,7 @@ main = do
 
 The patch has 8 boxes: `toggle`, `metro 250`, `random 12`, `+ 60`, `mtof`, a `gen.codebox~`, `[p voice]` and `ezdac~`. The codebox holds:
 
-```
+```text
 History h1;
 v1 = cycle(in1);
 v3 = in1 * 1.005;
@@ -123,11 +128,17 @@ out1 = v14;
 ```
 
 - `gen` writes one `gen.codebox~`. `msp` writes a `[p name]` of MSP objects. Both return typed boxes.
+
 - Equal subexpressions compile to one node. `noise` takes a label: `noise "a"` twice is one generator, `noise "a"` and `noise "b"` are two.
+
 - Constants fold (`mtof 69 * 2` is `880`) and become object arguments (`*~ 0.4`, `!-~ 1`, `clip~ -1 1`).
+
 - `feedback` is a one-sample loop, compiled to a gen `History`. `feedbackN d` loops through a `d`-sample gen `Delay`, e.g. a comb filter or Karplus-Strong. Both set the `'Loop` index. `msp` accepts only `'NoLoop`, so a loop in MSP fails with `Expected: Sig NoLoop Signal`.
+
 - `delay d x` delays without a loop, so both backends take it (`delay~` in MSP).
+
 - Operators: `+ - * /`, `abs`, `min`, `max`, `cycle`, `phasor`, `noise`, `tanh`, `clip`, `mtof`, `sqrt`, `delay`. Each means the same in both backends, checked in Max by `make probe` (see Simulator).
+
 - Filters: `biquad a0 a1 a2 b1 b2 x` (`biquad~`) and `slide up down x` (`slide~`). They need no `feedback`, so both backends take them; gen expands each into a `History` loop. `biquad` coefficients are numbers: `biquad~` reads a signal coefficient once per vector, with `smooth` on or off. Slide values are time constants in samples.
 
   ```haskell
@@ -159,6 +170,7 @@ out1 = v14;
   glide :: SigS l -> SigS l
   glide = S.slide 2400 2400
   ```
+
 - Limit: the compiler walks the expanded expression tree. A value reused many levels deep is walked once per use.
 
 ## Simulator
@@ -177,7 +189,9 @@ lowpassResponse = head (simulate 48 [impulse] [feedback (\y -> x * 0.1 + y * 0.9
 It has three interpreters:
 
 - `evalGraph` runs the compiled graph.
+
 - `runGen` parses and runs the gen code maxgen emits.
+
 - `runMSP` runs the boxes and cords of an emitted MSP subpatcher, using MSP's argument and inlet rules.
 
 The tests check closed forms against `evalGraph`: impulse responses of a one-pole lowpass and a comb filter, a delay, and phasor and cycle values. QuickCheck then requires all three interpreters to agree on random expressions, including loops for gen. Injecting `-~` in place of `!-~` makes three tests fail.
@@ -199,13 +213,17 @@ To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. T
 ## Where the types stop
 
 - Generated objects reject exactly what py2max's `message_error` rejects; `test/data/oracle.json` checks every inlet for signal, bang, int and float. Where py2max is unsure, the inlet rejects nothing.
+
 - Variadic objects and subpatchers are stricter than py2max. Their outlet kinds come from arguments or declarations, which py2max does not read.
+
 - Not checked: attribute names and values, and the order of control fan-out from one outlet. `py2max validate` covers attributes.
+
 - Objects whose ports follow content (`js`, `poly~`, `mc.*`) or unmodelled arguments (`expr`, `matrix~`, `buddy`, `bondo`, `bucket`, `cycle`, `mtr`, `gate~`, `tapout~`, `fffb~`, `play~`, `sfrecord~`, `vst~`) have no constructor. Use `raw`.
 
 ## How it uses py2max
 
 - **At generation:** `make gen` runs `scripts/gen_objects.py` inside py2max. It writes `src/MaxGen/Objects.hs` and `test/data/oracle.json`. The generated module lives in the repo, so building needs no Python.
+
 - **At runtime:** `MaxGen.Py2Max` writes a `.maxpat` and runs `py2max optimize`, `validate` and `preview`. A `.amxd` destination produces a Max for Live device.
 
 Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 0.7.1, `validate` typed `line~` and `curve~` outlet 1 as a signal, so it rejected a valid cord such as `line~` into `counter`.
@@ -214,12 +232,93 @@ Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 
 
 ## maxgen-lite
 
-[`lite/`](lite/README.md) is a second implementation in plain Haskell. MicroHs compiles it, so it needs no GHC. A box's type is `Node s`, and `build` reports bad cords instead of the compiler. It shares this package's objects and signal compiler, and writes the same JSON.
+[`lite/`](lite/README.md) is a second implementation in plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks cords when it runs, and returns every error. Both use the same 873 objects and the same signal compiler, and write the same JSON for the same patch.
+
+| | maxgen | maxgen-lite |
+|-|-|-|
+| Compilers | GHC | MicroHs, GHC, the browser |
+| Dependencies | aeson, text, containers, mtl | base |
+| Extensions | `DataKinds`, `MonoLocalBinds`, `OverloadedStrings` | `OverloadedStrings` (GHC only) |
+| Box type | `Node s "metro" '[ '[ ], '[ ]] '[ 'Bang]` | `Node s` |
+| Signal type | `SigS 'Loop`, `SigS 'NoLoop` | `Sig` |
+| Port | `out @1 t`, `inl @1 osc` | `out 1 t`, `inl 1 osc` |
+| `trigger` | `trigger (TFloat :& TFloat :& HNil)` | `trigger [TFloat, TFloat]` |
+| `gen` inputs | `gen @Stereo $ \(f :& g :& HNil) -> ... :& HNil` | `gen 2 (\[f, g] -> [...])` |
+| Bad cord | compile error | `build` returns `Left` |
+| Loop in `msp` | compile error | `build` returns `Left` |
+| Wrong number of `gen` inputs | compile error | pattern-match failure at run time |
+| Box from another patcher | compile error | compile error |
+| py2max | layout, validate, preview, `.amxd` | layout |
+| Simulator (`MaxGen.Sim`) | yes | no |
+
+The same patch in each. A clock drives random notes into a two-input gen~ voice with a one-pole lowpass.
+
+```haskell
+-- maxgen
+clock :: Patch s (Node s "metro" '[ '[ ], '[ ]] '[ 'Bang])
+clock = O.toggle [] >- O.metro [250]
+
+smooth :: SigS 'Loop -> SigS 'Loop
+smooth x = feedback (\y -> x * 0.1 + y * 0.9)
+
+patch :: Patch s ()
+patch = do
+  pitch <- clock >- O.random [12] >- O.plus [60] >- O.mtof []
+  t <- trigger (TFloat :& TFloat :& HNil)
+  osc <- gen @Stereo $ \(f :& g :& HNil) -> smooth (S.cycle f + S.cycle (g * 1.5)) * 0.2 :& HNil
+  speakers <- O.ezdac_ []
+  pitch ~> t
+  t ~> osc
+  out @1 t ~> inl @1 osc
+  osc ~> speakers
+  osc ~> inl @1 speakers
+```
+
+```haskell
+-- maxgen-lite
+clock :: Patch s (Node s)
+clock = O.toggle [] >- O.metro [250]
+
+smooth :: Sig -> Sig
+smooth x = feedback (\y -> x * 0.1 + y * 0.9)
+
+patch :: Patch s ()
+patch = do
+  pitch <- clock >- O.random [12] >- O.plus [60] >- O.mtof []
+  t <- trigger [TFloat, TFloat]
+  osc <- gen 2 (\[f, g] -> [smooth (S.cycle f + S.cycle (g * 1.5)) * 0.2])
+  speakers <- O.ezdac_ []
+  pitch ~> t
+  t ~> osc
+  out 1 t ~> inl 1 osc
+  osc ~> speakers
+  osc ~> inl 1 speakers
+```
+
+The imports are those of the first example; maxgen-lite imports `MaxGen.Lite`, `MaxGen.Lite.Objects` and `MaxGen.Lite.Signal`. Adding `tick <- clock` and `tick ~> osc` to either is an error with the same text:
+
+```text
+Cannot connect metro outlet 0 (Bang) to gen.codebox~ inlet 0: it rejects Bang
+```
+
+maxgen reports it at compile time, at the line of the cord. maxgen-lite reports it when `build` runs, with any other bad cords.
+
+MicroHs is vendored in `vendor/MicroHs`, with `ghc-compat` in `vendor/ghc-compat`. The Makefile builds them on first use, so the lite targets need only a C compiler and no network.
+
+The browser playground runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded. You edit a patch, build it in the page, and see the patcher drawn. `make web` needs [emscripten](https://emscripten.org) (`brew install emscripten`):
+
+```sh
+make web        # writes build/web
+make serve-web  # open http://localhost:8000
+```
 
 ## Development
 
 ```sh
-make test   # includes must-not-compile cases (test/fail) and py2max agreement
+make test   # includes must-not-compile cases (test/fail), py2max agreement, lite-spec
+make test-mhs   # lite-spec under the vendored MicroHs
+make demo-lite  # writes build/out/lite-synth.maxpat with MicroHs
+make test-web   # builds each playground example with the wasm compiler (Node)
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max
 make probe  # writes build/out/probe.maxpat; open it in Max, then make test
 make probe-fixture  # copy the recording's tested frames to test/data/probe.wav

@@ -31,26 +31,13 @@ main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
 
 ## maxgen-lite and maxgen
 
-[maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs.
-
-| | maxgen | maxgen-lite |
-|-|-|-|
-| Compilers | GHC | MicroHs, GHC |
-| Box type | `Node s "cycle~" '[ '[ 'Bang, 'MList], '[ 'Bang]] '[ 'Signal]` | `Node s` |
-| Port | `out @1 t`, `inl @1 dac` | `out 1 t`, `inl 1 dac` |
-| Bad cord | compile error | `build` returns `Left` with every error |
-| Box from another patcher | compile error | compile error |
-| `trigger` | `trigger (TBang :& TInt :& HNil)` | `trigger [TBang, TInt]` |
-| Signal inputs | `gen @Mono (\(f :& HNil) -> ... :& HNil)` | `gen 1 (\[f] -> [...])` |
-| Dependencies | aeson, text, containers, mtl | base |
-
-Both use the same 873 objects, generated from py2max's port model. Both write the same JSON for the same patch, and share the signal compiler.
+[maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs. The [maxgen README](../README.md#maxgen-lite) compares the two and shows the same patch in each.
 
 ## Install
 
 MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The maxgen Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install maxgen-lite for your own programs:
 
-```
+```text
 make -C vendor/MicroHs install     # mhs, mcabal, mhs-lsp in ~/.mcabal/bin
 (cd vendor/ghc-compat && mcabal install)
 cd lite && mcabal install
@@ -77,16 +64,23 @@ GHC: `cabal build maxgen-lite` from the maxgen root.
 ## Boxes
 
 - `O.metro [250]`, `O.print ["a b", 1.5]`: object boxes, one constructor per object in `MaxGen.Lite.Objects`. Arguments are numbers and strings.
+
 - `O.toggle [("fontsize", 14)]`: UI boxes take attributes.
+
 - `message "bang"`, `comment "text"`, `props box [("bgcolor", ...)]`.
+
 - `raw 2 1 "myext 1 2"`: an object maxgen-lite does not know, with 2 inlets and 1 outlet. Its cords are not checked.
+
 - `a >- b`: run `a`, then add `b` and wire outlet 0 to inlet 0.
 
 Ports that follow the arguments:
 
 - `trigger [TBang, TInt]`: one outlet per argument, of its kind.
+
 - `pack [0, 0.5]`, `unpack [0, 0.5, "x"]`: `unpack` emits an int, a float and anything.
+
 - `route ["a", "b"]`, `select [1, 2]`: one outlet per match, plus one for the rest.
+
 - `gate 3`, `dac [1, 2]`, `adc [1, 2]`.
 
 ## Subpatchers
@@ -136,10 +130,15 @@ synth = do
 ```
 
 - `gen n f` and `msp name n f` take `n` signal inputs. `f` gets a list of `n` inputs and returns the outputs.
+
 - Operators: `+ - * /`, `abs`, `negate`, and `S.cycle`, `S.phasor`, `S.noise`, `S.tanh`, `S.clip`, `S.biquad`, `S.slide`, `S.mtof`, `S.sqrt`, `S.min`, `S.max`, `S.delay`.
+
 - `feedback` and `S.feedbackN` close a loop through a one- or n-sample delay. MSP cannot run a loop shorter than its signal vector, so `msp` rejects loops; `gen` accepts them.
+
 - Equal expressions are one signal: a reused expression becomes one box. `S.noise "a"` and `S.noise "b"` are two generators.
+
 - `build` reports a loop in `msp`, `S.feedbackN 0`, a negative `S.delay`, and `signum`.
+
 - `S.rawGen 1 1 "out1 = in1 * 2;"`: a codebox with hand-written code, unchecked.
 
 A list pattern such as `\[f] ->` fails at run time when `n` does not match it. GHC warns about it under `-Wall` (`-Wincomplete-uni-patterns`).
@@ -162,7 +161,7 @@ writeLaidOut = save ["py2max"] (Just "flow") "synth.maxpat"
 
 `lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded, so nothing is sent to a server. A build takes about 1 s.
 
-```
+```text
 make web         # writes build/web: index.html, mhs-maxgen.js, mhs-maxgen.wasm (1.9 MB)
 make serve-web   # http://localhost:8000
 ```
@@ -170,7 +169,11 @@ make serve-web   # http://localhost:8000
 `make web` needs emscripten. It installs MicroHs and its packages in `build/mcabal`, not `~/.mcabal`. It needs no network.
 
 - Arrange, on by default, places boxes in rows by signal flow, in the drawing and in the saved file. The browser has no py2max to lay the patch out.
+
 - Save writes `patch.maxpat`. Copy JSON puts the patch on the clipboard; in Max, File > New From Clipboard opens it.
+
+- Drag the bar between the panes, or focus it and use the arrow keys, to resize them. Double-click resets the split. The page remembers it.
+
 - `make test-web` builds each example of the page with the browser compiler, under Node.
 
 ## Development
@@ -178,6 +181,9 @@ make serve-web   # http://localhost:8000
 From the maxgen root:
 
 - `make test`: GHC tests, including `lite-spec` and the checks that lite and maxgen write the same JSON.
+
 - `make test-mhs`: `lite-spec` under the vendored MicroHs, and the scope-escape case must not compile.
+
 - `make demo-lite`: writes `build/out/lite-synth.maxpat` with MicroHs.
+
 - `make gen`: regenerates `MaxGen.Lite.Objects` with maxgen's objects.

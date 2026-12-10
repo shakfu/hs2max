@@ -62,7 +62,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - The gen expansion of `slide` selects one slide value, `y + d / max(switch(gt(d, 0), up, down), 1)`. It added a term per branch, `max(d, 0) / up + min(d, 0) / down`. A NaN in the slide value not taken then gave `0 / NaN`, so the output was NaN where `slide~` is finite. It made the random backend tests fail intermittently; seed 683266256 fails at test 1383 with `--qc-max-success=2000`. Gen `gt` and `switch` have not yet been recorded by the probe.
 
-- `readWav` returns `Left` for a truncated `fmt ` chunk or zero channels instead of throwing.
+- `readWav` returns `Left` for a truncated `fmt` chunk or zero channels instead of throwing.
 
 ## [0.1.0]
 

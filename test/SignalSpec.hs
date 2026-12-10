@@ -143,7 +143,8 @@ haskellBlocks = go . zip [1 ..] . T.lines
       _ -> []
 
 -- | A README block as a module: whole modules as written; declarations and
--- 'Patch' fragments with the extensions and imports the README states.
+-- 'Patch' fragments with the extensions and imports the README states. A
+-- block whose first line is @-- maxgen-lite@ gets maxgen-lite's instead.
 asModule :: Text -> Text
 asModule src
   | "{-#" `T.isPrefixOf` src = src
@@ -153,14 +154,13 @@ asModule src
     isSignature l = case T.words l of
       (name : "::" : _) -> not (" " `T.isPrefixOf` l) && T.all (\c -> c == '_' || c == '\'' || isAlphaNum c) name
       _ -> False
-    header =
-      T.unlines
-        [ "{-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}"
-        , "module Main (main) where"
-        , "import MaxGen"
-        , "import MaxGen.Objects qualified as O"
-        , "import MaxGen.Signal qualified as S"
-        , "import MaxGen.Sim"
-        , "main :: IO ()"
-        , "main = pure ()"
-        ]
+    header = T.unlines (exts <> ["module Main (main) where"] <> imports <> ["main :: IO ()", "main = pure ()"])
+    (exts, imports)
+      | take 1 (T.lines src) == ["-- maxgen-lite"] =
+          ( ["{-# LANGUAGE OverloadedStrings #-}"]
+          , ["import MaxGen.Lite", "import MaxGen.Lite.Objects qualified as O", "import MaxGen.Lite.Signal qualified as S"]
+          )
+      | otherwise =
+          ( ["{-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}"]
+          , ["import MaxGen", "import MaxGen.Objects qualified as O", "import MaxGen.Signal qualified as S", "import MaxGen.Sim"]
+          )

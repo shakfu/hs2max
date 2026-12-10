@@ -30,9 +30,12 @@ button.go{background:var(--sig);color:#1b1d10;border-color:var(--sig);font-weigh
 button:disabled{opacity:.5;cursor:default}
 label.chk{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dim);min-height:40px;padding:0 4px;border-radius:4px}
 label.chk input{width:18px;height:18px;accent-color:var(--sig)}
-main{flex:1;display:grid;grid-template-columns:minmax(0,58fr) minmax(0,42fr);min-height:0}
-#code{position:relative;border-left:1px solid var(--edge);min-height:360px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,var(--split,55%)) 9px minmax(0,1fr);min-height:0}
+#split{cursor:col-resize;touch-action:none;background:linear-gradient(var(--edge),var(--edge)) center/1px 100% no-repeat}
+#split:hover,#split.drag,#split:focus-visible{background-color:color-mix(in srgb,var(--sig) 25%,transparent);background-size:3px 100%;outline:none}
+#code{position:relative;min-height:360px}
 #editor,#fallback{position:absolute;inset:0;width:100%;height:100%;font:14px/1.5 "JetBrains Mono",Menlo,monospace;font-variant-ligatures:none}
+#editor .ace_content{font-variant-ligatures:none;font-feature-settings:"calt" 0,"liga" 0}
 #fallback{background:var(--box);color:var(--ink);border:0;padding:12px;resize:none;tab-size:2}
 .right{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
 .crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:8px 12px;font-size:14px;color:var(--dim);min-height:40px}
@@ -51,7 +54,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,58fr) minmax(0,42fr);min
 svg text{font-family:Lato,Arial,sans-serif;font-size:12px;fill:#eaeaea}
 svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7dbb8}
 .pbox{cursor:pointer}
-@media(max-width:760px){html,body{height:auto}body{display:block}main{display:block}#code{border-left:0;border-top:1px solid var(--edge);height:70vh}.fig{min-height:320px;height:52vh}#log{max-height:none}}
+@media(max-width:760px){html,body{height:auto}body{display:block}main{display:block}#split{display:none}#code{border-top:1px solid var(--edge);height:70vh}.fig{min-height:320px;height:52vh}#log{max-height:none}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
@@ -82,6 +85,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <p class="note">Arrange places boxes in rows by signal flow, here and in the saved file; off keeps maxgen's grid. In Max, File › New From Clipboard opens copied JSON.</p>
     </section>
   </div>
+  <div id="split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="code" aria-label="Resize the patcher and code panes" aria-valuemin="20" aria-valuemax="80" title="Drag to resize; double-click resets"></div>
   <div id="code"><textarea id="fallback" spellcheck="false" aria-label="Patch source, Patch.hs"></textarea><div id="editor" hidden></div></div>
 </main>
 <script src="mhs-maxgen.js"></script>
@@ -188,6 +192,34 @@ const KEY = 'maxgen-lite-playground';
 function remember() { try { localStorage.setItem(KEY, JSON.stringify({ ex: $('example').value, code: getCode() })); } catch (e) {} }
 let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 if (saved && EXAMPLES[saved.ex]) $('example').value = saved.ex;
+
+// Pane split, as the patcher's percentage of the width: 20 to 80, default 55.
+const split = $('split'), main = document.querySelector('main');
+function setSplit(p, keep) {
+  p = Math.min(80, Math.max(20, p));
+  main.style.setProperty('--split', p + '%');
+  split.setAttribute('aria-valuenow', Math.round(p));
+  if (ace_) ace_.resize();
+  if (keep) try { localStorage.setItem(KEY + ':split', p); } catch (e) {}
+  return p;
+}
+let splitAt = 55; try { splitAt = +localStorage.getItem(KEY + ':split') || 55; } catch (e) {}
+splitAt = setSplit(splitAt);
+split.addEventListener('pointerdown', e => { split.setPointerCapture(e.pointerId); split.classList.add('drag'); e.preventDefault(); split.focus(); });
+split.addEventListener('pointermove', e => {
+  if (!split.hasPointerCapture(e.pointerId)) return;
+  const r = main.getBoundingClientRect();
+  splitAt = setSplit((e.clientX - r.left) / r.width * 100);
+});
+split.addEventListener('lostpointercapture', () => { split.classList.remove('drag'); setSplit(splitAt, true); });
+split.addEventListener('dblclick', () => { splitAt = setSplit(55, true); });
+split.addEventListener('keydown', e => {
+  const step = e.shiftKey ? 10 : 2;
+  const to = { ArrowLeft: splitAt - step, ArrowRight: splitAt + step, Home: 20, End: 80 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  splitAt = setSplit(to, true);
+});
 setCode(saved && saved.code ? saved.code : EXAMPLES[$('example').value]);
 fallback.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } });
 
@@ -364,7 +396,7 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.ke
 window.addEventListener('load', () => {
   if (window.ace) {
     const host = $('editor'); host.hidden = false; fallback.hidden = true;
-    ace_ = ace.edit(host, { mode: 'ace/mode/haskell', theme: 'ace/theme/tomorrow_night', tabSize: 2, useSoftTabs: true, fontSize: 14, showPrintMargin: false });
+    ace_ = ace.edit(host, { mode: 'ace/mode/haskell', theme: 'ace/theme/tomorrow_night', tabSize: 2, useSoftTabs: true, fontSize: 14, showPrintMargin: false, wrap: true, indentedSoftWrap: true });
     ace_.setValue(fallback.value, -1);
     ace_.commands.addCommand({ name: 'build', bindKey: { win: 'Ctrl-Enter', mac: 'Command-Enter' }, exec: () => { if (!$('build').disabled) runBuild(); } });
   }
