@@ -54,7 +54,7 @@ web: $(MCABAL)/bin/mcabal
 	  -sMODULARIZE -sEXPORT_NAME=createMhs "-sEXPORTED_RUNTIME_METHODS=['FS','callMain']" -sINVOKE_RUN=0 \
 	  -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB -Wno-address-of-packed-member -o "$(WEB)/mhs-maxgen.js"
 	rm "$(WEB)/mhs-maxgen.c"
-	cp lite/web/index.html "$(WEB)/"
+	cp -R lite/web/index.html lite/web/vendor "$(WEB)/"
 
 # Build each example of the playground with the browser compiler (Node).
 test-web:

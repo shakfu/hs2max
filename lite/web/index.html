@@ -5,9 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Max patch playground</title>
 <meta name="claude:search" content="A browser playground for maxgen-lite: write a Max/MSP patch in Haskell, compile it in the page with the MicroHs compiler, and see the patcher drawn with its boxes and cords. Build errors such as a bang cabled into a signal inlet are listed beside the code. The result can be copied or saved as a .maxpat file for Max.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Lato;font-weight:400;font-display:swap;src:url(vendor/fonts/lato-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Lato;font-weight:700;font-display:swap;src:url(vendor/fonts/lato-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Lato;font-weight:900;font-display:swap;src:url(vendor/fonts/lato-latin-900-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:400;font-display:swap;src:url(vendor/fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:600;font-display:swap;src:url(vendor/fonts/jetbrains-mono-latin-600-normal.woff2) format("woff2")}
 /* VOICE work tool, quiet and exact
    IDEA a Max patcher window: the code is the patch, the drawing is what Max will open
    PICTURE the built patch, boxes and cords drawn as Max draws them, signal cords yellow-green
@@ -408,8 +411,8 @@ loadCompiler().then(() => {
 }).catch(e => { setStatus('<b>The compiler did not load.</b> ' + esc(e.message)); $('empty').textContent = 'mhs-maxgen.wasm did not load. Run make web, then serve build/web.'; });
 }
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.2/ace.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.2/mode-haskell.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.2/theme-tomorrow_night.js"></script>
+<script src="vendor/ace/ace.js"></script>
+<script src="vendor/ace/mode-haskell.js"></script>
+<script src="vendor/ace/theme-tomorrow_night.js"></script>
 </body>
 </html>

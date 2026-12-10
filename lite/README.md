@@ -159,7 +159,7 @@ writeLaidOut = save ["py2max"] (Just "flow") "synth.maxpat"
 
 ## Browser
 
-`lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded, so nothing is sent to a server. A build takes about 1 s.
+`lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded, so nothing is sent to a server. A build takes about 1 s. The page loads only its own files: the Ace editor and the Lato and JetBrains Mono fonts are in `lite/web/vendor`, with their licenses.
 
 ```text
 make web         # writes build/web: index.html, mhs-maxgen.js, mhs-maxgen.wasm (1.9 MB)
