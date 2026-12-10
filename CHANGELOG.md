@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `maxgen-lite` (`lite/`, [guide](lite/README.md)): a second package that keeps each box's ports in a value. It needs only `base` and `RankNTypes`, so MicroHs compiles it; `mcabal install` installs it. MicroHs has no `DataKinds` or type families, so `build` reports bad cords, with maxgen's messages. Using a box from another patcher is still a compile error. It covers objects, subpatchers, variadic objects and signal expressions (`gen`, `msp`), but not the simulator or probes.
+
+- Browser playground (`lite/web`, `make web`): MicroHs compiled to WebAssembly with maxgen-lite embedded. The page compiles and runs a patch in about 1 s, draws it, and saves or copies the `.maxpat`. A fresh compiler instance runs each build instead of driving the MicroHs REPL, so no state carries between builds.
+
+- The signal compiler moved to `MaxGen.Lite.Expr`, in `maxgen-lite`, so both packages share it. It uses association lists instead of `Data.Map`, which MicroHs's `base` lacks.
+
+- `cabal.project` lists both packages; `make test` and CI run `cabal test all`.
+
+- MicroHs is vendored in `vendor/MicroHs` (commit in `vendor/MicroHs.ref`), without its tests, benchmarks, boards and web-mhs. `ghc-compat`, which `mcabal` needs for every package, is vendored in `vendor/ghc-compat` (version in `vendor/ghc-compat.version`), so `make web` needs no network. `scripts/vendor.sh` replaces both. `make test-mhs`, `demo-lite` and `web` build it on first use, so neither CI nor a contributor needs a separate checkout. A `microhs` CI job runs `make test-mhs demo-lite`.
+
 - `SigS`, `Mono` and `Stereo` synonyms: `SigS l` is `Sig l 'Signal`, `Mono` and `Stereo` are signal port lists. Signal types and `gen @Mono` compile without `DataKinds`; `msp @"name"` still needs it for the name.
 
 - `biquad` and `slide` signal filters, as `biquad~` and `slide~` in MSP and as `History` loops in gen. Their type has no `'Loop`, so a filter alone does not make an expression gen-only. Slide values below 1, including 0, act as 1, as measured in Max: the `slide~` reference does not say.

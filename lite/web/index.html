@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Max patch playground</title>
+<meta name="claude:search" content="A browser playground for maxgen-lite: write a Max/MSP patch in Haskell, compile it in the page with the MicroHs compiler, and see the patcher drawn with its boxes and cords. Build errors such as a bang cabled into a signal inlet are listed beside the code. The result can be copied or saved as a .maxpat file for Max.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, quiet and exact
+   IDEA a Max patcher window: the code is the patch, the drawing is what Max will open
+   PICTURE the built patch, boxes and cords drawn as Max draws them, signal cords yellow-green
+   COLOUR one dark Max world in both themes: ground #26292d, panels #303338, ink #e8e8e6, signal #c8dc4b, error #ff6a5c
+   TYPE Lato (Max's UI face) + JetBrains Mono for code
+   LAYOUT laptop: toolbar across the top, editor left 42%, patcher right with messages under it; phone: title, patcher, controls, editor */
+:root{color-scheme:dark;--bg:#26292d;--panel:#303338;--edge:#45494f;--ink:#e8e8e6;--dim:#a4a8ad;--sig:#c8dc4b;--ctl:#b3b6ba;--err:#ff6a5c;--box:#1d2023;--msg:#4b5057}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lato,"Helvetica Neue",Arial,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px max(2vw,16px);border-bottom:1px solid var(--edge)}
+h1{font-size:clamp(22px,2.4vw,30px);line-height:1.05;letter-spacing:-.02em;font-weight:900;margin:0 auto 0 0}
+h1 small{font-weight:400;font-size:14px;color:var(--dim);letter-spacing:0;margin-left:10px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;font-size:15px;min-height:40px;border-radius:4px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
+button:hover,select:hover{border-color:var(--dim)}
+button:focus-visible,select:focus-visible,.pbox:focus-visible,label:focus-within{outline:2px solid var(--sig);outline-offset:2px}
+button.go{background:var(--sig);color:#1b1d10;border-color:var(--sig);font-weight:900}
+button:disabled{opacity:.5;cursor:default}
+label.chk{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dim);min-height:40px;padding:0 4px;border-radius:4px}
+label.chk input{width:18px;height:18px;accent-color:var(--sig)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,58fr) minmax(0,42fr);min-height:0}
+#code{position:relative;border-left:1px solid var(--edge);min-height:360px}
+#editor,#fallback{position:absolute;inset:0;width:100%;height:100%;font:14px/1.5 "JetBrains Mono",Menlo,monospace;font-variant-ligatures:none}
+#fallback{background:var(--box);color:var(--ink);border:0;padding:12px;resize:none;tab-size:2}
+.right{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:8px 12px;font-size:14px;color:var(--dim);min-height:40px}
+.crumbs button{min-height:30px;padding:0 10px;font-size:14px}
+.fig{position:relative;min-height:340px;background:#3a3d42;background-image:radial-gradient(#4a4e54 1px,transparent 1px);background-size:15px 15px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:15px;padding:20px;text-align:center}
+#log{border-top:1px solid var(--edge);padding:10px 14px;max-height:34vh;overflow:auto;font-size:14px}
+#status{color:var(--dim);margin:0}
+#status b{color:var(--ink)}
+#errs{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:4px}
+#errs li{border-left:3px solid var(--err);padding:4px 10px;background:color-mix(in srgb,var(--err) 10%,transparent);font-family:"JetBrains Mono",Menlo,monospace;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+#errs li button{min-height:28px;font-size:13px;padding:0 8px;margin-left:8px}
+.bar{height:3px;background:var(--edge);margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--sig);transition:width .2s}
+.note{font-size:13px;color:var(--dim);margin:6px 0 0}
+svg text{font-family:Lato,Arial,sans-serif;font-size:12px;fill:#eaeaea}
+svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7dbb8}
+.pbox{cursor:pointer}
+@media(max-width:760px){html,body{height:auto}body{display:block}main{display:block}#code{border-left:0;border-top:1px solid var(--edge);height:70vh}.fig{min-height:320px;height:52vh}#log{max-height:none}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Max patch playground <small>maxgen-lite, compiled in your browser by MicroHs</small></h1>
+  <div class="tools">
+    <select id="example" aria-label="Example patch">
+      <option value="voices">Two voices (gen~ and MSP)</option>
+      <option value="seq">Step counter</option>
+      <option value="fx">Noise through a subpatcher</option>
+      <option value="bad">Three mistakes</option>
+    </select>
+    <button id="build" class="go" disabled title="Ctrl+Enter">Build</button>
+    <label class="chk"><input type="checkbox" id="arrange" checked> Arrange</label>
+    <button id="copy" disabled>Copy JSON</button>
+    <button id="save" disabled>Save .maxpat</button>
+  </div>
+</header>
+<main>
+  <div class="right">
+    <nav class="crumbs" id="crumbs" aria-label="Patcher path"><span>No patch yet</span></nav>
+    <div class="fig" id="fig"><svg id="svg" role="img" aria-label="The built patcher"></svg><div class="empty" id="empty">Loading the MicroHs compiler…</div></div>
+    <section id="log" aria-live="polite">
+      <p id="status">Fetching compiler: <b id="bytes">0 KB</b></p>
+      <div class="bar"><i id="prog"></i></div>
+      <ul id="errs"></ul>
+      <p class="note">Arrange places boxes in rows by signal flow, here and in the saved file; off keeps maxgen's grid. In Max, File › New From Clipboard opens copied JSON.</p>
+    </section>
+  </div>
+  <div id="code"><textarea id="fallback" spellcheck="false" aria-label="Patch source, Patch.hs"></textarea><div id="editor" hidden></div></div>
+</main>
+<script src="mhs-maxgen.js"></script>
+<script>
+const EXAMPLES = {
+voices: `module Patch where
+
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+import qualified MaxGen.Lite.Signal as S
+
+-- Two detuned oscillators, soft-clipped. Usable in either backend.
+voice :: Sig -> Sig
+voice f = S.tanh ((S.cycle f + S.cycle (f * 1.005)) * 0.4)
+
+-- One-pole lowpass: a one-sample loop, so gen~ only.
+smooth :: Sig -> Sig
+smooth x = feedback (\\y -> x * 0.1 + y * 0.9)
+
+patch :: Patch s ()
+patch = do
+  pitch <- O.toggle [] >- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
+  left <- gen 1 (\\[f] -> [smooth (voice f)])
+  right <- msp "voice" 1 (\\[f] -> [voice (f * 0.5)])
+  speakers <- O.ezdac_ []
+  pitch ~> left
+  pitch ~> right
+  left ~> speakers
+  right ~> inl 1 speakers
+`,
+seq: `module Patch where
+
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+
+-- Count 0..7 every 200 ms; say "start" on 0 and "middle" on 4.
+patch :: Patch s ()
+patch = do
+  step <- O.toggle [] >- O.metro [200] >- O.counter [7]
+  hits <- select [0, 4]
+  start <- message "start"
+  middle <- message "middle"
+  shout <- O.print ["seq"]
+  step ~> hits
+  out 0 hits ~> start
+  out 1 hits ~> middle
+  start ~> shout
+  middle ~> shout
+  comment "select: one bang outlet per match, then the rest"
+`,
+fx: `module Patch where
+
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+
+-- White noise, scaled inside [p fx] by a float from a number box.
+patch :: Patch s ()
+patch = do
+  src <- O.noise_ []
+  amount <- O.flonum []
+  fx <- subpatcher "fx" [Signal, MFloat] $ \\ins -> case ins of
+    [sig, amt] -> do
+      g <- O.times_ [0.5]
+      sig ~> g
+      amt ~> inl 1 g
+      pure [out 0 g]
+    _ -> pure []
+  dac' <- dac [1, 2]
+  src ~> fx
+  amount ~> inl 1 fx
+  fx ~> dac'
+  fx ~> inl 1 dac'
+`,
+bad: `module Patch where
+
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+
+-- build lists every mistake, in order. Fix them one by one.
+patch :: Patch s ()
+patch = do
+  tick <- O.metro [250]
+  osc <- O.cycle_ [440]
+  out' <- dac [1, 2]
+  tick ~> osc            -- a bang into a signal inlet
+  osc ~> inl 2 out'      -- dac~ 1 2 has inlets 0 and 1
+  out 1 tick ~> out'     -- metro has one outlet
+`};
+const MAIN = `module Main (main) where
+import MaxGen.Lite (build, writeMaxPat)
+import Patch (patch)
+import System.Exit (exitFailure)
+main :: IO ()
+main = either (\\es -> mapM_ putStrLn es >> exitFailure) (writeMaxPat "patch.maxpat") (build patch)
+`;
+{
+const $ = id => document.getElementById(id);
+const fallback = $('fallback'), svg = $('svg'), errs = $('errs'), statusEl = $('status');
+let ace_ = null, wasmMod = null, result = null, stack = [], downloads = null;
+const getCode = () => ace_ ? ace_.getValue() : fallback.value;
+const setCode = s => { if (ace_) ace_.setValue(s, -1); else fallback.value = s; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const KEY = 'maxgen-lite-playground';
+function remember() { try { localStorage.setItem(KEY, JSON.stringify({ ex: $('example').value, code: getCode() })); } catch (e) {} }
+let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+if (saved && EXAMPLES[saved.ex]) $('example').value = saved.ex;
+setCode(saved && saved.code ? saved.code : EXAMPLES[$('example').value]);
+fallback.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); document.execCommand('insertText', false, '  '); } });
+
+function setStatus(html) { statusEl.innerHTML = html; }
+
+// ---- compiler: fetch the wasm once, instantiate a fresh compiler per build
+async function loadCompiler() {
+  const res = await fetch('mhs-maxgen.wasm');
+  if (!res.ok) throw new Error('mhs-maxgen.wasm: HTTP ' + res.status);
+  const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $('bytes').textContent = Math.round(got / 1024) + (total ? ' of ' + Math.round(total / 1024) : '') + ' KB';
+    if (total) $('prog').style.width = (100 * got / total) + '%';
+  }
+  $('prog').style.width = '100%';
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  wasmMod = await WebAssembly.compile(buf);
+}
+
+async function runBuild() {
+  const btn = $('build'); btn.disabled = true;
+  setStatus('Compiling <b>Patch.hs</b>…'); errs.innerHTML = '';
+  remember();
+  await new Promise(r => setTimeout(r, 30));
+  const out = [], err = [], t0 = performance.now();
+  const strip = s => s.replace(/\x1b\[[0-9;]*m/g, '');
+  let rc = 0, json = null;
+  try {
+    const m = await createMhs({
+      // mhs warns that it has no mhs.conf; that file only matters for C targets
+      print: s => { s = strip(s); if (!/cannot find config file/.test(s)) out.push(s); },
+      printErr: s => { s = strip(s); if (!/cannot find config file/.test(s)) err.push(s); },
+      instantiateWasm: (imports, ok) => { WebAssembly.instantiate(wasmMod, imports).then(i => ok(i, wasmMod)); return {}; }
+    });
+    m.FS.mkdirTree('/work'); m.FS.chdir('/work');
+    m.FS.writeFile('Patch.hs', getCode()); m.FS.writeFile('Main.hs', MAIN);
+    try { rc = m.callMain(['-r', 'Main.hs']); } catch (e) { rc = e && e.status !== undefined ? e.status : 1; if (!(e && e.status !== undefined)) err.push(String(e)); }
+    try { json = m.FS.readFile('patch.maxpat', { encoding: 'utf8' }); } catch (e) {}
+  } catch (e) { err.push('The compiler failed to start: ' + e.message); rc = 1; }
+  const ms = Math.round(performance.now() - t0);
+  btn.disabled = false;
+  if (json && rc === 0) {
+    result = JSON.parse(json); stack = [];
+    render();
+    const n = result.patcher.boxes.length, l = result.patcher.lines.length;
+    setStatus(`Built in <b>${ms} ms</b>: ${n} boxes, ${l} cords.`);
+    $('copy').disabled = false; $('save').disabled = false;
+  } else {
+    const items = [];
+    if (err.length) items.push(err.join('\n').trim());
+    else items.push(...out.filter(Boolean));
+    errs.innerHTML = items.map(t => {
+      const m = /Patch\.hs:(\d+):(\d+)/.exec(t);
+      return `<li>${esc(t)}${m ? `<button data-l="${m[1]}" data-c="${m[2]}">Go to line ${m[1]}</button>` : ''}</li>`;
+    }).join('');
+    setStatus(err.length ? `<b>Patch.hs does not compile</b> (${ms} ms).` : `<b>${items.length} bad ${items.length === 1 ? 'cord' : 'cords'}</b>: build refused the patch (${ms} ms).`);
+  }
+}
+errs.addEventListener('click', e => {
+  const b = e.target.closest('button[data-l]'); if (!b) return;
+  if (ace_) { ace_.gotoLine(+b.dataset.l, +b.dataset.c - 1, true); ace_.focus(); }
+  else { const lines = fallback.value.split('\n'); let p = 0; for (let i = 0; i < +b.dataset.l - 1; i++) p += lines[i].length + 1; fallback.focus(); fallback.setSelectionRange(p, p); }
+});
+
+// ---- arrange: rows by longest path from the inlets; inlets first, outlets last, each in creation order
+function arrange(p) {
+  const boxes = p.boxes.map(w => ({ ...w.box, patching_rect: [...w.box.patching_rect] }));
+  const ix = new Map(boxes.map((b, i) => [b.id, i])), preds = boxes.map(() => []);
+  for (const { patchline: l } of p.lines) { const s = ix.get(l.source[0]), d = ix.get(l.destination[0]); if (s !== undefined && d !== undefined) preds[d].push(s); }
+  const isIn = b => b.maxclass === 'inlet', isOut = b => b.maxclass === 'outlet';
+  const hasIn = boxes.some(isIn), memo = [], seen = [];
+  const layer = i => {
+    if (memo[i] !== undefined) return memo[i];
+    if (isIn(boxes[i])) return memo[i] = 0;
+    if (seen[i]) return 0;
+    seen[i] = true;
+    const v = Math.max(hasIn ? 1 : 0, ...preds[i].map(j => layer(j) + 1));
+    return memo[i] = v;
+  };
+  boxes.forEach((_, i) => layer(i));
+  const last = Math.max(0, ...boxes.map((b, i) => isOut(b) ? 0 : memo[i])) + 1;
+  boxes.forEach((b, i) => { if (isOut(b)) memo[i] = last; });
+  const rows = [];
+  boxes.forEach((b, i) => (rows[memo[i]] = rows[memo[i]] || []).push(i));
+  let y = 24;
+  for (const row of rows.filter(Boolean)) {
+    let x = 24, h = 0;
+    for (const i of row) { const r = boxes[i].patching_rect; r[0] = x; r[1] = y; x += r[2] + 28; h = Math.max(h, r[3]); }
+    y += h + 40;
+  }
+  for (const b of boxes) if (b.patcher) b.patcher = arrange(b.patcher);
+  return { ...p, boxes: boxes.map(box => ({ box })) };
+}
+const shown = () => $('arrange').checked ? { patcher: arrange(result.patcher) } : result;
+
+// ---- drawing, after Max: ports on the box edges, signal cords yellow-green
+function ports(r, n, i) { return n <= 1 ? r[0] : r[0] + i * (r[2] - 7) / (n - 1); }
+function render() {
+  if (!result) return;
+  let p = shown().patcher;
+  for (const k of stack) p = p.boxes[k].box.patcher;
+  $('empty').hidden = true;
+  $('crumbs').innerHTML = ['patch', ...stack.map((k, j) => { let q = shown().patcher; for (const s of stack.slice(0, j)) q = q.boxes[s].box.patcher; return q.boxes[k].box.text; })]
+    .map((t, j) => j === stack.length ? `<span>${esc(t)}</span>` : `<button data-d="${j}">${esc(t)}</button><span>/</span>`).join('');
+  const byId = new Map(p.boxes.map(w => [w.box.id, w.box]));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const { box: b } of p.boxes) { const r = b.patching_rect; x0 = Math.min(x0, r[0]); y0 = Math.min(y0, r[1]); x1 = Math.max(x1, r[0] + r[2]); y1 = Math.max(y1, r[1] + r[3]); }
+  if (!p.boxes.length) { x0 = y0 = 0; x1 = y1 = 100; }
+  const pad = 20;
+  svg.setAttribute('viewBox', `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`);
+  const cords = p.lines.map(({ patchline: l }) => {
+    const s = byId.get(l.source[0]), d = byId.get(l.destination[0]); if (!s || !d) return '';
+    const sr = s.patching_rect, dr = d.patching_rect;
+    const sx = ports(sr, s.numoutlets, l.source[1]) + 3.5, sy = sr[1] + sr[3], dx = ports(dr, d.numinlets, l.destination[1]) + 3.5, dy = dr[1];
+    const sig = (s.outlettype || [])[l.source[1]] === 'signal';
+    return sig ? `<line x1="${sx}" y1="${sy}" x2="${dx}" y2="${dy}" stroke="#1d2023" stroke-width="3.5"/><line x1="${sx}" y1="${sy}" x2="${dx}" y2="${dy}" stroke="#c8dc4b" stroke-width="2.5" stroke-dasharray="5 3"/>`
+               : `<line x1="${sx}" y1="${sy}" x2="${dx}" y2="${dy}" stroke="#b3b6ba" stroke-width="1.6"/>`;
+  }).join('');
+  const boxes = p.boxes.map(({ box: b }, k) => {
+    const [x, y, w, h] = b.patching_rect, mc = b.maxclass;
+    if (mc === 'comment') return `<text x="${x + 4}" y="${y + 15}" fill="#cfd2d5">${esc(b.text || '')}</text>`;
+    const label = mc === 'inlet' ? 'in ' + (p.boxes.filter(q => q.box.maxclass === 'inlet').findIndex(q => q.box.id === b.id) + 1)
+      : mc === 'outlet' ? 'out ' + (p.boxes.filter(q => q.box.maxclass === 'outlet').findIndex(q => q.box.id === b.id) + 1)
+      : b.text || mc;
+    const fill = mc === 'message' ? '#4b5057' : mc === 'newobj' || mc === 'gen.codebox~' ? '#1d2023' : '#2f343a';
+    const sub = !!b.patcher;
+    let inner = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${mc === 'message' ? 5 : 2}" fill="${fill}" stroke="${sub ? '#c8dc4b' : '#5b6067'}"/>`;
+    if (mc === 'gen.codebox~') inner += (b.code || '').split(/\r?\n/).slice(0, Math.floor((h - 8) / 12)).map((t, j) => `<text class="code" x="${x + 6}" y="${y + 14 + j * 12}">${esc(t)}</text>`).join('');
+    else inner += `<text x="${x + 5}" y="${y + Math.min(h, 22) / 2 + 4}">${esc(label)}</text>`;
+    for (let i = 0; i < b.numinlets; i++) inner += `<rect x="${ports(b.patching_rect, b.numinlets, i)}" y="${y - 1}" width="7" height="3" fill="#8d9298"/>`;
+    for (let i = 0; i < b.numoutlets; i++) inner += `<rect x="${ports(b.patching_rect, b.numoutlets, i)}" y="${y + h - 2}" width="7" height="3" fill="${(b.outlettype || [])[i] === 'signal' ? '#c8dc4b' : '#8d9298'}"/>`;
+    return sub ? `<g class="pbox" tabindex="0" role="button" aria-label="Open ${esc(b.text)}" data-k="${k}">${inner}</g>` : `<g>${inner}</g>`;
+  }).join('');
+  svg.innerHTML = cords + boxes;
+}
+const openSub = g => { if (g) { stack.push(+g.dataset.k); render(); } };
+svg.addEventListener('click', e => openSub(e.target.closest('.pbox')));
+svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSub(e.target.closest('.pbox')); } });
+$('crumbs').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (b) { stack = stack.slice(0, +b.dataset.d); render(); } });
+$('arrange').addEventListener('change', render);
+
+// ---- output
+const fileText = () => JSON.stringify(shown(), null, 2);
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(fileText()); setStatus('Copied. In Max: <b>File › New From Clipboard</b>.'); }
+  catch (e) { setStatus('<b>Copy was refused</b> by the browser.'); }
+});
+$('save').addEventListener('click', async () => {
+  const text = fileText();
+  if (downloads) {
+    try { await downloads.save({ filename: 'patch.maxpat.json', data: text }); setStatus('Saved <b>patch.maxpat.json</b>. Rename it to patch.maxpat for Max.'); }
+    catch (e) { setStatus(e && e.code === 'declined' ? 'Save cancelled.' : '<b>Saving is not available here.</b> Use Copy JSON.'); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = 'patch.maxpat'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+// In a claude.ai frame a page cannot download by itself: use the downloads capability, or hide Save.
+if (window.claude && window.claude.use) {
+  $('save').hidden = true;
+  window.claude.use('downloads').then(d => { downloads = d; if (d) { $('save').textContent = 'Save .maxpat.json'; $('save').hidden = false; } }).catch(() => {});
+}
+
+$('example').addEventListener('change', () => { setCode(EXAMPLES[$('example').value]); remember(); });
+$('build').addEventListener('click', runBuild);
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !$('build').disabled) { e.preventDefault(); runBuild(); } });
+
+window.addEventListener('load', () => {
+  if (window.ace) {
+    const host = $('editor'); host.hidden = false; fallback.hidden = true;
+    ace_ = ace.edit(host, { mode: 'ace/mode/haskell', theme: 'ace/theme/tomorrow_night', tabSize: 2, useSoftTabs: true, fontSize: 14, showPrintMargin: false });
+    ace_.setValue(fallback.value, -1);
+    ace_.commands.addCommand({ name: 'build', bindKey: { win: 'Ctrl-Enter', mac: 'Command-Enter' }, exec: () => { if (!$('build').disabled) runBuild(); } });
+  }
+});
+loadCompiler().then(() => {
+  $('build').disabled = false;
+  $('empty').textContent = 'Building the example…';
+  return runBuild();
+}).catch(e => { setStatus('<b>The compiler did not load.</b> ' + esc(e.message)); $('empty').textContent = 'mhs-maxgen.wasm did not load. Run make web, then serve build/web.'; });
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.2/ace.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.2/mode-haskell.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ace/1.36.2/theme-tomorrow_night.js"></script>
+</body>
+</html>

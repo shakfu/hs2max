@@ -1,0 +1,183 @@
+# maxgen-lite
+
+Max/MSP patch generation in plain Haskell. It compiles under [MicroHs](https://github.com/augustss/MicroHs), which needs only a C compiler, and under GHC.
+
+```haskell
+{-# LANGUAGE OverloadedStrings #-}
+
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+
+synth :: Patch s ()
+synth = do
+  on <- O.toggle []
+  tick <- O.metro [250]
+  notes <- O.random [12]
+  pitch <- O.mtof []
+  osc <- O.cycle_ []
+  out' <- O.ezdac_ []
+  on ~> tick
+  tick ~> notes
+  notes ~> pitch
+  pitch ~> osc
+  osc ~> out'
+  osc ~> inl 1 out'
+
+main :: IO ()
+main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
+```
+
+`OverloadedStrings` is needed under GHC for string arguments such as `O.print ["out"]`. MicroHs turns it on always.
+
+## maxgen-lite and maxgen
+
+[maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs.
+
+| | maxgen | maxgen-lite |
+|-|-|-|
+| Compilers | GHC | MicroHs, GHC |
+| Box type | `Node s "cycle~" '[ '[ 'Bang, 'MList], '[ 'Bang]] '[ 'Signal]` | `Node s` |
+| Port | `out @1 t`, `inl @1 dac` | `out 1 t`, `inl 1 dac` |
+| Bad cord | compile error | `build` returns `Left` with every error |
+| Box from another patcher | compile error | compile error |
+| `trigger` | `trigger (TBang :& TInt :& HNil)` | `trigger [TBang, TInt]` |
+| Signal inputs | `gen @Mono (\(f :& HNil) -> ... :& HNil)` | `gen 1 (\[f] -> [...])` |
+| Dependencies | aeson, text, containers, mtl | base |
+
+Both use the same 873 objects, generated from py2max's port model. Both write the same JSON for the same patch, and share the signal compiler.
+
+## Install
+
+MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The maxgen Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install maxgen-lite for your own programs:
+
+```
+make -C vendor/MicroHs install     # mhs, mcabal, mhs-lsp in ~/.mcabal/bin
+(cd vendor/ghc-compat && mcabal install)
+cd lite && mcabal install
+mhs Synth.hs -r
+```
+
+`mcabal` needs `ghc-compat` for every package. `scripts/vendor.sh [MICROHS_REF [GHC_COMPAT_VERSION]]` replaces both vendored copies.
+
+GHC: `cabal build maxgen-lite` from the maxgen root.
+
+## What `build` checks
+
+| Mistake | Error |
+|-|-|
+| `metro ~> cycle~` | `Cannot connect metro outlet 0 (Bang) to cycle~ inlet 0: it rejects Bang` |
+| `out 1 metro` | `metro has no outlet 1 (it has 1)` |
+| `inl 2 (dac [1, 2])` | `dac~ has no inlet 2 (it has 2)` |
+| `ezdac~ ~> print` | `ezdac~ has no outlet 0 (it has 0)` |
+| `trigger []` | `trigger needs at least one argument` |
+| a bad cord in `[p fx]` | `p fx: Cannot connect ...` |
+
+`build` lists every error, in the order made. Box names are checked by the compiler: `O.metr` does not compile. `toggle [1]` does not compile either, since UI boxes take attributes, not arguments.
+
+## Boxes
+
+- `O.metro [250]`, `O.print ["a b", 1.5]`: object boxes, one constructor per object in `MaxGen.Lite.Objects`. Arguments are numbers and strings.
+- `O.toggle [("fontsize", 14)]`: UI boxes take attributes.
+- `message "bang"`, `comment "text"`, `props box [("bgcolor", ...)]`.
+- `raw 2 1 "myext 1 2"`: an object maxgen-lite does not know, with 2 inlets and 1 outlet. Its cords are not checked.
+- `a >- b`: run `a`, then add `b` and wire outlet 0 to inlet 0.
+
+Ports that follow the arguments:
+
+- `trigger [TBang, TInt]`: one outlet per argument, of its kind.
+- `pack [0, 0.5]`, `unpack [0, 0.5, "x"]`: `unpack` emits an int, a float and anything.
+- `route ["a", "b"]`, `select [1, 2]`: one outlet per match, plus one for the rest.
+- `gate 3`, `dac [1, 2]`, `adc [1, 2]`.
+
+## Subpatchers
+
+A subpatcher is a function from its inlets to the outlets it exports. Its boxes cannot be used outside it: that is a compile error.
+
+```haskell
+fx :: Patch s (Node s)
+fx = subpatcher "fx" [Signal, MFloat] $ \ins -> case ins of
+  [sig, amt] -> do
+    g <- O.times_ [0.5]
+    sig ~> g
+    amt ~> inl 1 g
+    pure [out 0 g]
+  _ -> pure []
+```
+
+An inlet declared `Signal` rejects bangs and lists. One declared `MFloat` takes only floats.
+
+## Signal expressions
+
+Sound is written as expressions over `Sig`, then compiled to a `gen~` codebox or an MSP subpatcher:
+
+```haskell
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+import qualified MaxGen.Lite.Signal as S
+
+-- Two detuned oscillators, soft-clipped.
+voice :: Sig -> Sig
+voice f = S.tanh ((S.cycle f + S.cycle (f * 1.005)) * 0.4)
+
+-- One-pole lowpass: a one-sample loop, so gen~ only.
+smooth :: Sig -> Sig
+smooth x = feedback (\y -> x * 0.1 + y * 0.9)
+
+synth :: Patch s ()
+synth = do
+  pitch <- O.toggle [] >- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
+  left <- gen 1 (\[f] -> [smooth (voice f)])
+  right <- msp "voice" 1 (\[f] -> [voice (f * 0.5)])
+  speakers <- O.ezdac_ []
+  pitch ~> left
+  pitch ~> right
+  left ~> speakers
+  right ~> inl 1 speakers
+```
+
+- `gen n f` and `msp name n f` take `n` signal inputs. `f` gets a list of `n` inputs and returns the outputs.
+- Operators: `+ - * /`, `abs`, `negate`, and `S.cycle`, `S.phasor`, `S.noise`, `S.tanh`, `S.clip`, `S.biquad`, `S.slide`, `S.mtof`, `S.sqrt`, `S.min`, `S.max`, `S.delay`.
+- `feedback` and `S.feedbackN` close a loop through a one- or n-sample delay. MSP cannot run a loop shorter than its signal vector, so `msp` rejects loops; `gen` accepts them.
+- Equal expressions are one signal: a reused expression becomes one box. `S.noise "a"` and `S.noise "b"` are two generators.
+- `build` reports a loop in `msp`, `S.feedbackN 0`, a negative `S.delay`, and `signum`.
+- `S.rawGen 1 1 "out1 = in1 * 2;"`: a codebox with hand-written code, unchecked.
+
+A list pattern such as `\[f] ->` fails at run time when `n` does not match it. GHC warns about it under `-Wall` (`-Wincomplete-uni-patterns`).
+
+This module is a port of maxgen's `MaxGen.Signal`. maxgen's simulator and Max probes test the shared compiler; see the [maxgen README](../README.md#simulator).
+
+## Layout
+
+`build` places boxes on py2max's default grid. It does not use box sizes, so a large codebox can overlap its neighbour. On a machine with [py2max](https://github.com/shakfu/py2max), `MaxGen.Lite.Py2Max.save` lays a patch out:
+
+```haskell
+import MaxGen.Lite
+import MaxGen.Lite.Py2Max (save)
+
+writeLaidOut :: MaxPat -> IO ()
+writeLaidOut = save ["py2max"] (Just "flow") "synth.maxpat"
+```
+
+## Browser
+
+`lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded, so nothing is sent to a server. A build takes about 1 s.
+
+```
+make web         # writes build/web: index.html, mhs-maxgen.js, mhs-maxgen.wasm (1.9 MB)
+make serve-web   # http://localhost:8000
+```
+
+`make web` needs emscripten. It installs MicroHs and its packages in `build/mcabal`, not `~/.mcabal`. It needs no network.
+
+- Arrange, on by default, places boxes in rows by signal flow, in the drawing and in the saved file. The browser has no py2max to lay the patch out.
+- Save writes `patch.maxpat`. Copy JSON puts the patch on the clipboard; in Max, File > New From Clipboard opens it.
+- `make test-web` builds each example of the page with the browser compiler, under Node.
+
+## Development
+
+From the maxgen root:
+
+- `make test`: GHC tests, including `lite-spec` and the checks that lite and maxgen write the same JSON.
+- `make test-mhs`: `lite-spec` under the vendored MicroHs, and the scope-escape case must not compile.
+- `make demo-lite`: writes `build/out/lite-synth.maxpat` with MicroHs.
+- `make gen`: regenerates `MaxGen.Lite.Objects` with maxgen's objects.

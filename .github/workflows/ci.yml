@@ -25,4 +25,11 @@ jobs:
           key: cabal-${{ runner.os }}-${{ hashFiles('dist-newstyle/cache/plan.json') }}
           restore-keys: cabal-${{ runner.os }}-
       - run: cabal build all --enable-tests
-      - run: cabal test --test-show-details=direct
+      - run: cabal test all --test-show-details=direct
+
+  # maxgen-lite under MicroHs, built from the C in vendor/MicroHs.
+  microhs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test-mhs demo-lite

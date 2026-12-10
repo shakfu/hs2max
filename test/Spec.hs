@@ -16,6 +16,7 @@ import MaxGen.Py2Max qualified as Py
 import MaxGen.Signal qualified as S
 import SignalSpec qualified
 import SimSpec qualified
+import LiteSpec qualified
 import System.Directory (createDirectoryIfMissing, listDirectory)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
@@ -72,6 +73,7 @@ main = do
   hspec $ do
     SignalSpec.spec
     SimSpec.spec
+    LiteSpec.spec
     describe "objects" $ do
       it "write the same boxes as py2max for its quick start" $
         map boxJSON (boxes quickStart) `shouldBe` py2maxBoxes

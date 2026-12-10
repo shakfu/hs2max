@@ -1,0 +1,41 @@
+cabal-version:      3.0
+name:               maxgen-lite
+version:            0.1.0.0
+synopsis:           Max/MSP patch generation in plain Haskell, for MicroHs and GHC
+license:            MIT
+build-type:         Simple
+extra-doc-files:    README.md
+
+-- base <5, not >=4.18: MicroHs's base is 0.17.
+library
+  default-language: Haskell2010
+  hs-source-dirs:   src
+  ghc-options:      -Wall
+  exposed-modules:  MaxGen.Lite
+                    MaxGen.Lite.Core
+                    MaxGen.Lite.Expr
+                    MaxGen.Lite.Json
+                    MaxGen.Lite.Objects
+                    MaxGen.Lite.Py2Max
+                    MaxGen.Lite.Signal
+  build-depends:    base <5
+                  , directory >=1.3 && <1.4
+                  , process >=1.6 && <1.7
+
+executable maxgen-lite-demo
+  default-language: Haskell2010
+  hs-source-dirs:   app
+  main-is:          Demo.hs
+  -- lite's style matches inputs with list patterns: \[x] -> ...
+  ghc-options:      -Wall -Wno-incomplete-uni-patterns
+  build-depends:    base <5
+                  , maxgen-lite
+
+test-suite lite-spec
+  type:             exitcode-stdio-1.0
+  default-language: Haskell2010
+  hs-source-dirs:   test
+  main-is:          Main.hs
+  ghc-options:      -Wall -Wno-incomplete-uni-patterns
+  build-depends:    base <5
+                  , maxgen-lite

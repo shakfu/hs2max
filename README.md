@@ -212,6 +212,10 @@ Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 
 
 `MAXGEN_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
 
+## maxgen-lite
+
+[`lite/`](lite/README.md) is a second implementation in plain Haskell. MicroHs compiles it, so it needs no GHC. A box's type is `Node s`, and `build` reports bad cords instead of the compiler. It shares this package's objects and signal compiler, and writes the same JSON.
+
 ## Development
 
 ```sh

@@ -1,4 +1,4 @@
-.PHONY: build test demo probe probe-fixture gen
+.PHONY: build test test-mhs demo demo-lite web test-web serve-web probe probe-fixture gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -8,10 +8,60 @@ build:
 	cabal build all
 
 test: build
-	cabal test --test-show-details=direct
+	cabal test all --test-show-details=direct
 
 demo:
 	cabal run maxgen-demo
+
+# MicroHs, vendored at the commit in vendor/MicroHs.ref; update it with
+# scripts/vendor.sh. make builds mhs on first use. -C caches modules.
+MICROHS := $(CURDIR)/vendor/MicroHs
+MHS := $(MICROHS)/bin/mhs
+RUNMHS := MHSDIR="$(MICROHS)" "$(MHS)"
+
+$(MHS):
+	$(MAKE) -C "$(MICROHS)"
+
+# Run the lite tests under MicroHs; the scope escape must not compile.
+test-mhs: $(MHS)
+	$(RUNMHS) -C -ilite/src -ilite/test lite/test/Main.hs -r
+	$(RUNMHS) -ilite/src lite/test/fail/ScopeEscape.hs -obuild/scope-escape 2>&1 | grep -q 'type mismatch'
+
+# Write build/out/lite-synth.maxpat with MicroHs.
+demo-lite: $(MHS)
+	mkdir -p build/out
+	$(RUNMHS) -C -ilite/src lite/app/Demo.hs -r
+
+# An installed mhs and mcabal in build/mcabal, not ~/.mcabal. mcabal needs
+# ghc-compat for every package; it is vendored too.
+MCABAL := $(CURDIR)/build/mcabal
+MCENV := CABALDIR="$(MCABAL)" PATH="$(MCABAL)/bin:$$PATH"
+
+$(MCABAL)/bin/mcabal: $(MHS)
+	$(MAKE) -C "$(MICROHS)" install MCABAL="$(MCABAL)"
+	cd vendor/ghc-compat && $(MCENV) mcabal -q install
+
+# Browser playground in build/web: the MicroHs compiler with maxgen-lite
+# embedded, as wasm. Needs emscripten.
+WEB := $(CURDIR)/build/web
+
+web: $(MCABAL)/bin/mcabal
+	cd lite && $(MCENV) mcabal install
+	mkdir -p "$(WEB)"
+	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc MicroHs.Main --embed-packages base:ghc-compat:maxgen-lite -o"$(WEB)/mhs-maxgen.c"
+	# -include: the generated FFI code calls waitpid without <sys/wait.h>
+	cd "$(MICROHS)" && emcc -O3 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(WEB)/mhs-maxgen.c" -lm \
+	  -sMODULARIZE -sEXPORT_NAME=createMhs "-sEXPORTED_RUNTIME_METHODS=['FS','callMain']" -sINVOKE_RUN=0 \
+	  -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB -Wno-address-of-packed-member -o "$(WEB)/mhs-maxgen.js"
+	rm "$(WEB)/mhs-maxgen.c"
+	cp lite/web/index.html "$(WEB)/"
+
+# Build each example of the playground with the browser compiler (Node).
+test-web:
+	node lite/web/check.cjs build/web
+
+serve-web:
+	python3 -m http.server -d build/web 8000
 
 # Write build/out/probe.maxpat; opening it in Max writes probe.wav for make test.
 probe:
