@@ -73,9 +73,12 @@ spec = do
   describe "README" $ do
     it "shows the gen code the demo emits" $ do
       readme <- T.readFile "README.md"
-      let (_, rest) = T.breakOn "The codebox holds:\n\n```\n" readme
-          block = fst (T.breakOn "```" (T.drop (T.length "The codebox holds:\n\n```\n") rest))
-      block `shouldBe` genOf (() <$ Demo.synth)
+      -- Skip the fence's info string (e.g. ```text) along with the fence.
+      let anchor = "The codebox holds:\n\n```"
+          (_, rest) = T.breakOn anchor readme
+          body = T.drop 1 (T.dropWhile (/= '\n') (T.drop (T.length anchor) rest))
+          block = fst (T.breakOn "```" body)
+      (T.null rest, block) `shouldBe` (False, genOf (() <$ Demo.synth))
     it "shows the demo's definitions verbatim" $ do
       readme <- T.readFile "README.md"
       demo <- T.readFile "src/MaxGen/Demo.hs"
