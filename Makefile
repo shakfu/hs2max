@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite web test-web serve-web probe probe-fixture gen
+.PHONY: build test test-mhs demo demo-lite dist-lite web test-web serve-web probe probe-fixture gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -55,6 +55,20 @@ web: $(MCABAL)/bin/mcabal
 	  -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB -Wno-address-of-packed-member -o "$(WEB)/mhs-maxgen.js"
 	rm "$(WEB)/mhs-maxgen.c"
 	cp -R lite/web/index.html lite/web/vendor "$(WEB)/"
+
+# build/dist/maxgen-lite: native mhs with maxgen-lite embedded, then report
+# its size, linked libraries and timings. `maxgen-lite -r Patch.hs` needs
+# no C compiler. Prototype: not installed or released. The default heap is
+# 50M cells (800 MB, all touched); 10M fits a 1000-box patch 2.5 times over.
+DIST := $(CURDIR)/build/dist
+
+dist-lite: $(MCABAL)/bin/mcabal
+	cd lite && $(MCENV) mcabal install
+	mkdir -p "$(DIST)"
+	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc MicroHs.Main --embed-packages base:ghc-compat:maxgen-lite -o"$(DIST)/maxgen-lite.c"
+	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/maxgen-lite.c" -lm -o "$(DIST)/maxgen-lite"
+	rm "$(DIST)/maxgen-lite.c"
+	python3 -I scripts/dist_lite_report.py "$(DIST)/maxgen-lite" lite/app/Demo.hs
 
 # Build each example of the playground with the browser compiler (Node).
 test-web:

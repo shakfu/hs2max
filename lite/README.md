@@ -145,6 +145,36 @@ A list pattern such as `\[f] ->` fails at run time when `n` does not match it. G
 
 This module is a port of maxgen's `MaxGen.Signal`. maxgen's simulator and Max probes test the shared compiler; see the [maxgen README](../README.md#simulator).
 
+## Large patches
+
+MicroHs compiles a long `do` block slowly. Compile time grows close to n^3 in the number of binds:
+
+| Boxes in one `do` block | Compile time |
+|-|-|
+| 100 | 2.8 s |
+| 500 | 219 s |
+
+Keep each `do` block to 50 boxes or fewer. Split into blocks of 50, 500 boxes compile in 5.2 s. Each function takes the box to wire from and returns its last box:
+
+```haskell
+section :: Node s -> Patch s (Node s)
+section from = do
+  a <- O.plus [1]
+  b <- O.mtof []
+  from ~> a
+  a ~> b
+  pure b
+
+patch :: Patch s ()
+patch = do
+  start <- O.toggle []
+  end <- section start >>= section >>= section
+  out' <- O.print []
+  end ~> out'
+```
+
+The playground uses the same compiler and has the same limit. The measurements are in [docs/dev/native-lite-heap.md](../docs/dev/native-lite-heap.md); the upstream report is [docs/dev/issues/microhs-do-block-desugar.md](../docs/dev/issues/microhs-do-block-desugar.md).
+
 ## Layout
 
 `build` places boxes on py2max's default grid. It does not use box sizes, so a large codebox can overlap its neighbour. On a machine with [py2max](https://github.com/shakfu/py2max), `MaxGen.Lite.Py2Max.save` lays a patch out:

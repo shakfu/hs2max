@@ -22,6 +22,10 @@
 
 ## Tooling
 
+- File `docs/dev/issues/microhs-do-block-desugar.md` upstream: a `do` block compiles in near-cubic time (500 boxes: 219 s).
+
+- File `docs/dev/issues/microhs-embedded-config-warning.md` upstream. Until fixed, the release binary passes `-q`, or every run prints an `mhs.conf` warning on stdout.
+
 - `make probe` needs a manual step: open the patch in Max. Max has no headless mode, so it cannot run in CI.
 
 - Fix the existing test warnings: an incomplete pattern at `test/SignalSpec.hs:64`, and a shadowed `raw` at `test/Spec.hs:175`.
