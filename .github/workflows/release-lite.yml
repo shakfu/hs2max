@@ -3,8 +3,10 @@
 name: release-lite
 
 on:
+  workflow_dispatch:
   push:
-    tags: ["lite-v*"]
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+*'
 
 permissions:
   contents: read
