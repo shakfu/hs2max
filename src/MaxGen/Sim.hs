@@ -93,6 +93,13 @@ opStep op st xs = case (op, xs, st) of
   (Abs, [a], _) -> (abs a, st)
   (Sqrt, [a], _) -> (if a < 0 then 0 else sqrt a, st)
   (Gt, [a, b], _) -> (if a > b then 1 else 0, st)
+  (Lt, [a, b], _) -> (if a < b then 1 else 0, st)
+  (Equal, [a, b], _) -> (if a == b then 1 else 0, st)
+  (Neq, [a, b], _) -> (if a /= b then 1 else 0, st)
+  -- selector~: control 1..n passes that input, 0 or below gives 0, above n the last
+  (Selector, k : ins@(_ : _), _) ->
+    let i = truncate k :: Integer
+     in (if i <= 0 then 0 else ins !! fromIntegral (min i (fromIntegral (length ins)) - 1), st)
   (Switch, [c, a, b], _) -> (if c /= 0 then a else b, st)
   (Cycle, [f], IPhase p) -> (cos (2 * pi * p), IPhase (advance p f))
   (Phasor, [f], IPhase p) -> (p, IPhase (advance p f))
@@ -241,6 +248,9 @@ genOp = \case
   "abs" -> Just Abs
   "sqrt" -> Just Sqrt
   "gt" -> Just Gt
+  "lt" -> Just Lt
+  "eq" -> Just Equal
+  "neq" -> Just Neq
   "switch" -> Just Switch
   "min" -> Just Min
   "max" -> Just Max
@@ -340,6 +350,11 @@ mspOp name = case name of
   "maximum~" -> bin Max id
   "!-~" -> bin Sub reverse
   "!/~" -> bin Div reverse
+  ">~" -> bin Gt id
+  "<~" -> bin Lt id
+  "==~" -> bin Equal id
+  "!=~" -> bin Neq id
+  "selector~" -> Just (\as -> (Selector, as, \inp a -> [fromMaybe 0 (inp k) | k <- [0 .. round (arg 0 a)]]))
   "cycle~" -> osc Cycle
   "phasor~" -> osc Phasor
   "noise~" -> Just (\as -> (Noise "", as, \_ _ -> []))

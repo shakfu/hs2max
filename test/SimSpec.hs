@@ -16,13 +16,13 @@ import Test.QuickCheck
 
 -- * Random expressions
 
-data BOp = BAdd | BSub | BMul | BDiv | BMin | BMax deriving (Show, Enum, Bounded)
+data BOp = BAdd | BSub | BMul | BDiv | BMin | BMax | BGt | BLt | BEq deriving (Show, Enum, Bounded)
 
 data UOp = UTanh | UAbs | USqrt | UMtof | UCycle | UPhasor deriving (Show, Enum, Bounded)
 
 -- | An expression over inputs 1 and 2. 'EY' reads the innermost loop.
 data E = EIn Int | EC Double | EB BOp E E | EU UOp E | EClip E E E | ENoise Int | EDelay Int E | ELoop Int E | EY
-  | EBiquad [Double] E | ESlide E E E
+  | EBiquad [Double] E | ESlide E E E | ESwitch E E E
   deriving (Show)
 
 genE :: Bool -> Int -> Gen E
@@ -37,6 +37,7 @@ genE loops n
         , (1, EDelay <$> choose (1, 4) <*> sub)
         , (1, EBiquad <$> elements stable <*> sub)
         , (1, ESlide <$> sub <*> sub <*> sub)
+        , (1, ESwitch <$> sub <*> sub <*> sub)
         ]
           <> [(2, ELoop <$> choose (1, 3) <*> genE loops (n - 1)) | loops]
   where
@@ -67,6 +68,7 @@ toSig loop ins = go
       EBiquad [a0, a1, a2, b1, b2] a -> S.biquad a0 a1 a2 b1 b2 (go ys a)
       EBiquad cs _ -> error ("EBiquad: " <> show cs)
       ESlide u d a -> S.slide (go ys u) (go ys d) (go ys a)
+      ESwitch c a b -> S.switch (go ys c) (go ys a) (go ys b)
       EY -> case ys of
         (y : _) -> y
         [] -> ins !! 0
@@ -77,6 +79,9 @@ toSig loop ins = go
       BDiv -> (/)
       BMin -> S.min
       BMax -> S.max
+      BGt -> S.gt
+      BLt -> S.lt
+      BEq -> S.eq
     uop = \case
       UTanh -> S.tanh
       UAbs -> abs
@@ -180,6 +185,10 @@ spec = do
       run1 (S.slide 4 2 x) `approx` [0.25 * 0.5 ^ t | t <- [0 .. nSamples - 1]]
     it "slide values below 1 act as 1" $
       run1 (S.slide 0.5 0 x) `approx` impulse
+    it "comparisons give 1 or 0" $
+      simulate 4 [[-1, 0, 1, 0]] [S.gt x 0, S.lt x 0, S.eq x 0] `shouldBe` [[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 1]]
+    it "switch passes a where c is not 0" $
+      head (simulate 4 [[0, 2, -1, 0]] [S.switch x 5 (-5)]) `approx` [-5, 5, 5, -5]
 
   describe "backends agree with the reference" $ do
     it "on arithmetic with constants on either side" $
@@ -212,6 +221,10 @@ spec = do
             f _ = error "two inputs"
             ref = simulate nSamples ins (let (p, q) = f inputs2 in [p, q])
          in fmap (same ref) (viaGenLoop f ins) === Right True
+    it "on comparisons with constants on either side" $
+      property $ forAll inputsGen $ agree (\[a, b] -> (S.gt a 0.5 + S.lt 1 b + S.gt 0 a, S.eq a b + S.eq 0.25 (a * 0) + S.lt a b))
+    it "on switch with a comparison, a signal and a constant condition" $
+      property $ forAll inputsGen $ agree (\[a, b] -> (S.switch (S.gt a b) (S.cycle a) b, S.switch a 1 (-1) + S.switch (b * 0) a 2))
     it "on a constant output" $
       property $ forAll inputsGen $ agree (\_ -> (0.25, S.mtof 69))
     it "on random loop-free expressions" $

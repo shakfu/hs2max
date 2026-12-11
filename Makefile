@@ -56,17 +56,21 @@ web: $(MCABAL)/bin/mcabal
 	rm "$(WEB)/mhs-maxgen.c"
 	cp -R lite/web/index.html lite/web/vendor "$(WEB)/"
 
-# build/dist/maxgen-lite: native mhs with maxgen-lite embedded, then report
-# its size, linked libraries and timings. `maxgen-lite -r Patch.hs` needs
-# no C compiler. Prototype: not installed or released. The default heap is
+# build/dist/maxgen-lite: the MicroHs compiler with maxgen-lite embedded
+# (lite/dist/LiteMain.hs), then a report of its size, linked libraries and
+# timings. `maxgen-lite -r Patch.hs` needs no C compiler. The default heap is
 # 50M cells (800 MB, all touched); 10M fits a 1000-box patch 2.5 times over.
+# DIST_CFLAGS adds cc flags: -static for a Linux binary that does not depend
+# on the glibc version, -arch arm64 -arch x86_64 for a universal macOS one.
 DIST := $(CURDIR)/build/dist
+DIST_CFLAGS ?=
 
 dist-lite: $(MCABAL)/bin/mcabal
 	cd lite && $(MCENV) mcabal install
 	mkdir -p "$(DIST)"
-	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc MicroHs.Main --embed-packages base:ghc-compat:maxgen-lite -o"$(DIST)/maxgen-lite.c"
-	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/maxgen-lite.c" -lm -o "$(DIST)/maxgen-lite"
+	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc -i"$(CURDIR)/lite/dist" LiteMain --embed-packages base:ghc-compat:maxgen-lite -o"$(DIST)/maxgen-lite.c"
+	# -include: the generated FFI code calls waitpid without <sys/wait.h>
+	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/maxgen-lite.c" -lm $(DIST_CFLAGS) -o "$(DIST)/maxgen-lite"
 	rm "$(DIST)/maxgen-lite.c"
 	python3 -I scripts/dist_lite_report.py "$(DIST)/maxgen-lite" lite/app/Demo.hs
 

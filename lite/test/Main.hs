@@ -42,6 +42,10 @@ count needle = go
       | take n s == needle = 1 + go (drop n s)
       | otherwise = go rest
 
+-- | @f@ applied 64 times, each result used twice by the next.
+deep :: (S.Sig -> S.Sig) -> S.Sig -> S.Sig
+deep f x = iterate f x !! 64
+
 tests :: [(String, Bool)]
 tests =
   [ ( "bang into a signal inlet"
@@ -113,6 +117,31 @@ tests =
            , "gen~: delay: negative delay -1"
            , "gen~: signum has no MSP object"
            ]
+    )
+  -- 64 nodes, but a tree of 2^64: these finish only if every pass follows sharing.
+  , ( "gen compiles a value shared 64 levels deep once per node"
+    , count " + " (jsonOf (() <$ gen 1 (\[x] -> [deep (\v -> v + v) x]))) == 64
+    )
+  , ( "gen compiles a shared value inside a loop once per node"
+    , let code = jsonOf (() <$ gen 1 (\[x] -> [S.feedback (\y -> deep (\v -> v + v * y) x)]))
+       in (count " + " code, count " * " code) == (64, 64)
+    )
+  , ( "gen lowering keeps sharing"
+    , count "phasor(" (jsonOf (() <$ gen 1 (\[x] -> [deep (\v -> S.phasor v + v) x]))) == 64
+    )
+  , ( "msp builds a value shared 64 levels deep once per node"
+    , count "\"text\":\"+~\"" (jsonOf (() <$ msp "m" 1 (\[x] -> [deep (\v -> v + v) x]))) == 64
+    )
+  , ( "an error in a shared value is reported once"
+    , errorsOf (() <$ gen 1 (\[x] -> [deep (\v -> v + v) (signum x)])) == ["gen~: signum has no MSP object"]
+    )
+  , ( "gen writes comparisons and switch as functions"
+    , jsonOf (() <$ gen 1 (\[x] -> [S.switch (S.gt x 0) (S.lt x 1) (S.eq x 2)]))
+        `contains` "v2 = gt(in1, 0);\\r\\nv4 = lt(in1, 1);\\r\\nv6 = eq(in1, 2);\\r\\nv7 = switch(v2, v4, v6);"
+    )
+  , ( "msp runs switch as selector~ 2"
+    , let j = jsonOf (() <$ msp "m" 1 (\[x] -> [S.switch x 1 (-1)]))
+       in all (\t -> j `contains` ("\"text\":\"" ++ t ++ "\"")) ["!=~ 0", "!-~ 2", "selector~ 2", "sig~ 1", "sig~ -1"]
     )
   , ( "an msp box is wired like an object"
     , errorsOf (do m <- O.metro []; v <- msp "v" 1 (\[x] -> [x]); m ~> v)

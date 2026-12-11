@@ -40,4 +40,4 @@ Either of:
 ## Workaround
 
 `-q` suppresses the warning. It keeps compile errors and the program's
-output. The maxgen-lite release binary can pass `-q`.
+output. The maxgen-lite release binary passes `-q` (`lite/dist/LiteMain.hs`).

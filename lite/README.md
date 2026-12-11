@@ -35,6 +35,17 @@ main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
 
 ## Install
 
+The release binary is the MicroHs compiler with maxgen-lite embedded. It needs no C compiler or Haskell toolchain. Each `lite-v*` release has an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
+
+```text
+curl -L https://github.com/shakfu/maxgen/releases/download/lite-vX.Y.Z/maxgen-lite-macos-universal.tar.gz | tar xz
+./maxgen-lite-macos-universal/maxgen-lite -r Synth.hs
+```
+
+The Linux binaries are static. The macOS binary is not signed. macOS blocks it when a browser downloaded it; `curl` does not mark it, or run `xattr -d com.apple.quarantine maxgen-lite`. `make dist-lite` builds the binary for this machine.
+
+### From source
+
 MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The maxgen Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install maxgen-lite for your own programs:
 
 ```text
@@ -131,7 +142,7 @@ synth = do
 
 - `gen n f` and `msp name n f` take `n` signal inputs. `f` gets a list of `n` inputs and returns the outputs.
 
-- Operators: `+ - * /`, `abs`, `negate`, and `S.cycle`, `S.phasor`, `S.noise`, `S.tanh`, `S.clip`, `S.biquad`, `S.slide`, `S.mtof`, `S.sqrt`, `S.min`, `S.max`, `S.delay`.
+- Operators: `+ - * /`, `abs`, `negate`, and `S.cycle`, `S.phasor`, `S.noise`, `S.tanh`, `S.clip`, `S.biquad`, `S.slide`, `S.mtof`, `S.sqrt`, `S.min`, `S.max`, `S.delay`, the comparisons `S.gt`, `S.lt`, `S.eq` (1 or 0), and `S.switch c a b` (`a` where `c` is not 0, else `b`).
 
 - `feedback` and `S.feedbackN` close a loop through a one- or n-sample delay. MSP cannot run a loop shorter than its signal vector, so `msp` rejects loops; `gen` accepts them.
 

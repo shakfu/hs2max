@@ -20,6 +20,10 @@ module MaxGen.Lite.Signal
   , sqrt
   , min
   , max
+  , gt
+  , lt
+  , eq
+  , switch
   , delay
   , feedback
   , feedbackN
@@ -28,7 +32,7 @@ module MaxGen.Lite.Signal
   , rawGen
   ) where
 
-import Data.List (nub)
+import Data.List (nub, union)
 import MaxGen.Lite.Core
 import MaxGen.Lite.Expr
 import MaxGen.Lite.Json (Json (..))
@@ -43,7 +47,8 @@ un :: Op -> Sig -> Sig
 un op (Sig e a) = Sig e (app op [a])
 
 bin :: Op -> Sig -> Sig -> Sig
-bin op (Sig e a) (Sig f b) = Sig (e ++ f) (app op [a, b])
+-- Errors merge without repeats: a value used twice would double its list.
+bin op (Sig e a) (Sig f b) = Sig (e `union` f) (app op [a, b])
 
 bad :: String -> Sig
 bad msg = Sig [msg] (Const 0)
@@ -71,7 +76,7 @@ phasor = un Phasor
 
 -- | White noise. The label tells generators apart.
 noise :: String -> Sig
-noise label = Sig [] (App (Noise label) [])
+noise label = Sig [] (app (Noise label) [])
 
 tanh, mtof, sqrt :: Sig -> Sig
 tanh = un Tanh
@@ -82,9 +87,20 @@ min, max :: Sig -> Sig -> Sig
 min = bin Min
 max = bin Max
 
+-- | Comparisons: 1 when true, else 0. @gt a b@ is @a > b@.
+gt, lt, eq :: Sig -> Sig -> Sig
+gt = bin Gt
+lt = bin Lt
+eq = bin Equal
+
+-- | @switch c a b@ is @a@ where @c@ is not 0, else @b@. MSP runs it as
+-- @selector~ 2@.
+switch :: Sig -> Sig -> Sig -> Sig
+switch (Sig e c) (Sig f a) (Sig g b) = Sig (e `union` f `union` g) (app Switch [c, a, b])
+
 -- | @clip lo hi x@. When @lo > hi@ the result is @hi@, as in Max.
 clip :: Sig -> Sig -> Sig -> Sig
-clip (Sig e lo) (Sig f hi) (Sig g x) = Sig (e ++ f ++ g) (app Clip [x, lo, hi])
+clip (Sig e lo) (Sig f hi) (Sig g x) = Sig (e `union` f `union` g) (app Clip [x, lo, hi])
 
 -- | @biquad a0 a1 a2 b1 b2 x@, as @biquad~@:
 -- @y = a0*x + a1*x[-1] + a2*x[-2] - b1*y[-1] - b2*y[-2]@. MSP runs it as
@@ -95,7 +111,7 @@ biquad a0 a1 a2 b1 b2 (Sig e x) = Sig e (app Biquad (x : map Const [a0, a1, a2, 
 -- | @slide up down x@, as @slide~@: @y = y[-1] + (x - y[-1]) / s@, with
 -- @s = up@ when @x@ rises and @down@ when it falls. Values below 1 act as 1.
 slide :: Sig -> Sig -> Sig -> Sig
-slide (Sig e up) (Sig f down) (Sig g x) = Sig (e ++ f ++ g) (app Slide [x, up, down])
+slide (Sig e up) (Sig f down) (Sig g x) = Sig (e `union` f `union` g) (app Slide [x, up, down])
 
 -- | A one-sample feedback loop: @feedback (\\y -> x * 0.1 + y * 0.9)@ is a
 -- one-pole lowpass. @y@ is the output one sample earlier, 0 at the start.
@@ -124,7 +140,7 @@ delay d x@(Sig e t)
 gen :: Int -> ([Sig] -> [Sig]) -> Patch s (Node s)
 gen nIn f = do
   let outs = f (inputs nIn)
-      terms = [lowerGen t | Sig _ t <- outs]
+      terms = lowerGen [t | Sig _ t <- outs]
   reportAll "gen~" outs
   b <- codebox nIn (length outs) (genCode nIn (compile terms))
   pure (mkNode b (Spec "gen.codebox~" (replicate nIn [Bang, MList]) (replicate (length outs) Signal)))
@@ -136,7 +152,7 @@ msp name nIn f = do
   let outs = f (inputs nIn)
       terms = [t | Sig _ t <- outs]
       looped = any hasLoop terms
-      (_, inner) = runPatch (if looped then pure () else mspBody ops nIn (compile terms))
+      (_, inner) = runPatch (if looped then pure () else mspBody ops nIn (compile (lowerMSP terms)))
   reportAll ("msp " ++ name) outs
   if looped then addError ("msp " ++ name ++ ": feedback needs gen; MSP cannot loop within a signal vector") else pure ()
   subpatcherBox (Spec name (replicate nIn [Bang, MList]) (replicate (length outs) Signal)) inner
@@ -172,6 +188,7 @@ mspBox name args =
   addBox "newobj" nIn nOut (boxWidthFor 12 (P.max nIn nOut) txt, 22) (Just txt) [("outlettype", strs (replicate nOut "signal"))]
   where
     txt = unwords (name : map num args)
-    (nIn, nOut) = case [s | s <- O.specs, specName s == name] of
-      s : _ -> (length (specIns s), length (specOuts s))
-      [] -> error ("MaxGen.Lite.Signal: no object " ++ name)
+    (nIn, nOut) = case (mspPorts name args, [s | s <- O.specs, specName s == name]) of
+      (Just ports, _) -> ports
+      (_, s : _) -> (length (specIns s), length (specOuts s))
+      _ -> error ("MaxGen.Lite.Signal: no object " ++ name)

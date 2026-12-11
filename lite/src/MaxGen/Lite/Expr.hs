@@ -4,7 +4,7 @@
 module MaxGen.Lite.Expr
   ( -- * Terms
     Op (..)
-  , Term (..)
+  , Term (Const, Input)
   , app
   , recTerm
   , hasLoop
@@ -15,32 +15,101 @@ module MaxGen.Lite.Expr
   , compile
     -- * gen~
   , lowerGen
+  , lowerMSP
   , genCode
   , crlf
   , codeboxSize
     -- * MSP
   , MspOps (..)
   , mspBody
+  , mspPorts
   , num
   ) where
 
+import Data.Bits (shiftL, shiftR, xor)
 import Data.List (insert, intercalate)
 import Data.Maybe (fromMaybe)
+import Data.Word (Word64)
 import Numeric (showFFloat)
 
 data Op = Add | Sub | Mul | Div | Min | Max | Cycle | Phasor | Noise String | Tanh | Clip | Mtof | Abs | Sqrt | Delay Int | Biquad | Slide
-  | Gt | Switch -- ^ gen only: from 'lowerGen'
+  | Gt | Lt | Equal -- ^ 1 when true, else 0
+  | Switch -- ^ @switch(c, a, b)@: @a@ when @c /= 0@, else @b@
+  | Neq | Selector -- ^ MSP only: from 'lowerMSP'
   deriving (Eq, Ord, Show)
 
 -- | The expression tree. @Hist n@ reads the delayed value of the enclosing
 -- @Rec n d@, @d@ samples late; nested loops get distinct @n@.
-data Term = Const Double | Input Int | App Op [Term] | Hist Int | Rec Int Int Term
-  deriving (Eq, Ord, Show)
+--
+-- A value reused in an expression is one heap object, but a walk over the
+-- tree visits it once per use: 64 levels of @v + v@ are 2^64 visits. 'App'
+-- and 'Rec' carry a structural hash, so passes memoize by hash and visit
+-- each distinct subterm once. Two different subterms with equal 64-bit
+-- hashes would be merged; the chance is about n^2 / 2^65 for n subterms.
+data Term = Const Double | Input Int | App Meta Op [Term] | Hist Int | Rec Meta Int Int Term
+  deriving (Show)
+
+-- | Built from the children in O(1), lazily: 'recTerm' reads 'mRecTop'
+-- before the hash of its body can be computed.
+data Meta = Meta
+  { mHash :: Word64
+  , mRecTop :: Int -- ^ largest loop number inside, for 'recTerm'
+  , mIdTop :: Int -- ^ largest loop number inside or read, for 'freshLoop'
+  , mLoop :: Bool
+  }
+
+instance Show Meta where
+  showsPrec _ _ = showString "_"
+
+-- | 'App' without folding.
+mkApp :: Op -> [Term] -> Term
+mkApp op ts =
+  App
+    (Meta (foldl combine (combine 4 (hashString (show op))) (map hashOf ts)) (maximum (0 : map recTop ts)) (maximum (0 : map idTop ts)) (any hasLoop ts))
+    op
+    ts
+
+mkRec :: Int -> Int -> Term -> Term
+mkRec n d b = Rec (Meta (combine (combine (combine 5 (fromIntegral n)) (fromIntegral d)) (hashOf b)) n (max n (idTop b)) True) n d b
+
+hashOf :: Term -> Word64
+hashOf t = case t of
+  Const c -> let (m, e) = decodeFloat c in combine (combine 1 (fromInteger m)) (fromIntegral e)
+  Input i -> combine 2 (fromIntegral i)
+  Hist n -> combine 3 (fromIntegral n)
+  App m _ _ -> mHash m
+  Rec m _ _ _ -> mHash m
+
+recTop, idTop :: Term -> Int
+recTop t = case t of
+  App m _ _ -> mRecTop m
+  Rec _ n _ _ -> n
+  _ -> 0
+idTop t = case t of
+  App m _ _ -> mIdTop m
+  Rec m _ _ _ -> mIdTop m
+  Hist n -> n
+  _ -> 0
+
+-- | Order-sensitive: @combine (combine h a) b@ differs from the swapped order.
+combine :: Word64 -> Word64 -> Word64
+combine h x = mix (h `xor` (x + 0x9e3779b97f4a7c15 + (h `shiftL` 6) + (h `shiftR` 2)))
+
+-- | The splitmix64 finalizer.
+mix :: Word64 -> Word64
+mix z0 = z3
+  where
+    z1 = (z0 `xor` (z0 `shiftR` 30)) * 0xbf58476d1ce4e5b9
+    z2 = (z1 `xor` (z1 `shiftR` 27)) * 0x94d049bb133111eb
+    z3 = z2 `xor` (z2 `shiftR` 31)
+
+hashString :: String -> Word64
+hashString = foldl (\h c -> combine h (fromIntegral (fromEnum c))) 6
 
 -- | 'App', folded when every argument is constant, the op is pure and the
 -- result is finite: neither backend can write @Infinity@ or @NaN@ as a number.
 app :: Op -> [Term] -> Term
-app op ts = maybe (App op ts) Const (mapM constOf ts >>= fold op >>= finite)
+app op ts = maybe (mkApp op ts) Const (mapM constOf ts >>= fold op >>= finite)
   where
     finite c = if isNaN c || isInfinite c then Nothing else Just c
     constOf (Const c) = Just c
@@ -60,26 +129,27 @@ fold op cs = case (op, cs) of
   (Abs, [a]) -> Just (abs a)
   (Sqrt, [a]) | a >= 0 -> Just (sqrt a)
   (Gt, [a, b]) -> Just (if a > b then 1 else 0)
+  (Lt, [a, b]) -> Just (if a < b then 1 else 0)
+  (Equal, [a, b]) -> Just (if a == b then 1 else 0)
+  (Neq, [a, b]) -> Just (if a /= b then 1 else 0)
   (Switch, [c, a, b]) -> Just (if c /= 0 then a else b)
   _ -> Nothing -- oscillators, noise, division by zero
 
 -- | A loop through a @d@-sample delay, @d >= 1@; @f@ gets the delayed output.
 recTerm :: Int -> (Term -> Term) -> Term
-recTerm d f = Rec n d body
+recTerm d f = mkRec n d body
   where
     -- Circular: n is one above every loop inside body, and finding those
     -- never reads Hist n (Axelsson and Claessen, "Using circular programs
-    -- for higher-order syntax", ICFP 2013).
+    -- for higher-order syntax", ICFP 2013). recTop reads no hash.
     body = f (Hist n)
-    n = 1 + top body
-    top (Rec m _ _) = m
-    top (App _ ts) = maximum (0 : map top ts)
-    top _ = 0
+    n = 1 + recTop body
 
 hasLoop :: Term -> Bool
-hasLoop (Rec _ _ _) = True
-hasLoop (App _ ts) = any hasLoop ts
-hasLoop _ = False
+hasLoop t = case t of
+  App m _ _ -> mLoop m
+  Rec {} -> True
+  _ -> False
 
 -- * Graph
 
@@ -95,85 +165,154 @@ data LoopVar = LoopVar {lvId :: Int, lvDelay :: Int, lvValue :: Int}
 data Graph = Graph {gNodes :: [(Int, GNode)], gLoops :: [LoopVar], gOuts :: [Int]}
   deriving (Eq, Show)
 
+-- | A state monad; base has none.
+newtype St s a = St (s -> (a, s))
+
+instance Functor (St s) where
+  fmap f (St g) = St (\s -> let (a, s') = g s in (f a, s'))
+
+instance Applicative (St s) where
+  pure a = St (\s -> (a, s))
+  cf <*> ca = cf >>= \f -> fmap f ca
+
+instance Monad (St s) where
+  St g >>= k = St (\s -> let (a, s') = g s; St h = k a in h s')
+
+runSt :: St s a -> s -> (a, s)
+runSt (St g) = g
+
+getsC :: (s -> a) -> St s a
+getsC f = St (\s -> (f s, s))
+
+modifyC :: (s -> s) -> St s ()
+modifyC f = St (\s -> ((), f s))
+
+-- | A map from keys with a 'Word64' hash: a binary tree on the hash, with
+-- the exact keys in each bucket. The hashes are effectively random, so the
+-- expected depth is O(log n) with no balancing. base has no Data.Map.
+data HMap k v = Tip | Bin Word64 [(k, v)] (HMap k v) (HMap k v)
+
+lookupH :: Eq k => Word64 -> k -> HMap k v -> Maybe v
+lookupH h k m = case m of
+  Tip -> Nothing
+  Bin h' kvs l r
+    | h < h' -> lookupH h k l
+    | h > h' -> lookupH h k r
+    | otherwise -> lookup k kvs
+
+insertH :: Word64 -> k -> v -> HMap k v -> HMap k v
+insertH h k v m = case m of
+  Tip -> Bin h [(k, v)] Tip Tip
+  Bin h' kvs l r
+    | h < h' -> Bin h' kvs (insertH h k v l) r
+    | h > h' -> Bin h' kvs l (insertH h k v r)
+    | otherwise -> Bin h' ((k, v) : kvs) l r
+
 data CS = CS
-  { csNodes :: [(GNode, Int)]
-  , csRecs :: [(([(Int, Int)], Term), Int)]
+  { csNodes :: HMap GNode Int
+  , csCount :: Int
+  , csSeen :: HMap [(Int, Int)] Int -- (env, term hash) to node
   , csOrder :: [(Int, GNode)] -- newest first
   , csLoops :: [LoopVar]
   , csNextLoop :: Int
   }
 
-newtype C a = C (CS -> (a, CS))
-
-instance Functor C where
-  fmap f (C g) = C (\s -> let (a, s') = g s in (f a, s'))
-
-instance Applicative C where
-  pure a = C (\s -> (a, s))
-  cf <*> ca = cf >>= \f -> fmap f ca
-
-instance Monad C where
-  C g >>= k = C (\s -> let (a, s') = g s; C h = k a in h s')
-
-getsC :: (CS -> a) -> C a
-getsC f = C (\s -> (f s, s))
-
-modifyC :: (CS -> CS) -> C ()
-modifyC f = C (\s -> ((), f s))
-
--- | Merge equal subterms and name loop variables. Time is linear in the
--- expanded tree, so a term reused many levels deep is walked once per use.
+-- | Merge equal subterms and name loop variables. Each distinct subterm is
+-- walked once per loop environment.
 compile :: [Term] -> Graph
 compile roots = Graph (reverse (csOrder st)) (reverse (csLoops st)) outs
   where
-    C run = mapM (go []) roots
-    (outs, st) = run (CS [] [] [] [] 1)
+    (outs, st) = runSt (mapM (go []) roots) (CS Tip 0 Tip [] [] 1)
     -- env: loop number to loop variable, sorted, so equal envs compare equal
-    go :: [(Int, Int)] -> Term -> C Int
+    go :: [(Int, Int)] -> Term -> St CS Int
     go env t = case t of
       Const c -> intern (GConst c)
       Input i -> intern (GInput i)
       Hist n -> intern (GHist (fromMaybe (error ("MaxGen.Lite.Expr.compile: unbound loop " ++ show n)) (lookup n env)))
-      App op ts -> mapM (go env) ts >>= intern . GApp op
-      Rec n d body -> do
-        seen <- getsC (lookup (env, t) . csRecs)
-        case seen of
-          Just i -> pure i
-          Nothing -> do
-            h <- getsC csNextLoop
-            modifyC (\s -> s {csNextLoop = h + 1})
-            -- lowerGen's loops can reuse an outer number: the inner one shadows it
-            v <- go (insert (n, h) (filter ((/= n) . fst) env)) body
-            modifyC (\s -> s {csRecs = ((env, t), v) : csRecs s, csLoops = LoopVar h d v : csLoops s})
-            pure v
-    intern g = do
-      seen <- getsC (lookup g . csNodes)
+      App _ op ts -> once env t (mapM (go env) ts >>= intern . GApp op)
+      Rec _ n d body -> once env t $ do
+        h <- getsC csNextLoop
+        modifyC (\s -> s {csNextLoop = h + 1})
+        -- lowerGen's loops can reuse an outer number: the inner one shadows it
+        v <- go (insert (n, h) (filter ((/= n) . fst) env)) body
+        modifyC (\s -> s {csLoops = LoopVar h d v : csLoops s})
+        pure v
+    once env t act = do
+      let h = hashOf t
+      seen <- getsC (lookupH h env . csSeen)
       case seen of
         Just i -> pure i
         Nothing -> do
-          i <- getsC (length . csNodes)
-          modifyC (\s -> s {csNodes = (g, i) : csNodes s, csOrder = (i, g) : csOrder s})
+          i <- act
+          modifyC (\s -> s {csSeen = insertH h env i (csSeen s)})
           pure i
+    intern g = do
+      let h = hashNode g
+      seen <- getsC (lookupH h g . csNodes)
+      case seen of
+        Just i -> pure i
+        Nothing -> do
+          i <- getsC csCount
+          modifyC (\s -> s {csNodes = insertH h g i (csNodes s), csCount = i + 1, csOrder = (i, g) : csOrder s})
+          pure i
+
+hashNode :: GNode -> Word64
+hashNode g = case g of
+  GConst c -> hashOf (Const c)
+  GInput i -> hashOf (Input i)
+  GHist h -> combine 7 (fromIntegral h)
+  GApp op is -> foldl combine (combine 8 (hashString (show op))) (map fromIntegral is)
 
 -- * gen~
 
 -- | Rewrite operations whose gen operator differs from MSP (measured by
 -- @make probe@): gen @phasor@ runs a sample ahead of @phasor~@, and gen
 -- @sqrt@ of a negative is NaN where @sqrt~@ gives 0. Expand @biquad@ and
--- @slide@, which have no single gen operator, into loops.
-lowerGen :: Term -> Term
-lowerGen t = case t of
-  App Phasor [f] -> App (Delay 1) [App Phasor [lowerGen f]]
-  App Sqrt [x] -> App Sqrt [App Max [lowerGen x, Const 0]]
-  App Biquad ts -> biquadLoop (map lowerGen ts)
-  App Slide ts -> slideLoop (map lowerGen ts)
-  App op ts -> App op (map lowerGen ts)
-  Rec n d b -> Rec n d (lowerGen b)
-  _ -> t
+-- @slide@, which have no single gen operator, into loops. Each distinct
+-- subterm is lowered once, so the outputs keep their sharing.
+lowerGen :: [Term] -> [Term]
+lowerGen = rewrite $ \op ts -> case (op, ts) of
+  (Phasor, [f]) -> mkApp (Delay 1) [mkApp Phasor [f]]
+  (Sqrt, [x]) -> mkApp Sqrt [mkApp Max [x, Const 0]]
+  (Biquad, _) -> biquadLoop ts
+  (Slide, _) -> slideLoop ts
+  _ -> mkApp op ts
+
+-- | Rewrite 'Switch', which has no MSP operator, to @selector~ 2@: control
+-- 1 passes @a@, 2 passes @b@. A comparison is already 0 or 1, so it needs
+-- no @!=~ 0@.
+lowerMSP :: [Term] -> [Term]
+lowerMSP = rewrite $ \op ts -> case (op, ts) of
+  (Switch, [c, a, b]) -> mkApp Selector [mkApp Sub [Const 2, bool c], a, b]
+  _ -> mkApp op ts
+  where
+    bool c = case c of
+      App _ o _ | o `elem` [Gt, Lt, Equal, Neq] -> c
+      _ -> mkApp Neq [c, Const 0]
+
+-- | Rebuild every 'App' bottom-up with @f@, given its rewritten arguments.
+-- Each distinct subterm is rewritten once, so the result keeps its sharing.
+rewrite :: (Op -> [Term] -> Term) -> [Term] -> [Term]
+rewrite f roots = fst (runSt (mapM go roots) Tip)
+  where
+    go :: Term -> St (HMap () Term) Term
+    go t = case t of
+      App _ op ts -> once (f op <$> mapM go ts)
+      Rec _ n d b -> once (mkRec n d <$> go b)
+      _ -> pure t
+      where
+        once act = do
+          seen <- getsC (lookupH (hashOf t) ())
+          case seen of
+            Just t' -> pure t'
+            Nothing -> do
+              t' <- act
+              modifyC (insertH (hashOf t) () t')
+              pure t'
 
 -- | @biquad~@ as a History loop, in the simulator's order of operations.
 biquadLoop :: [Term] -> Term
-biquadLoop ts@[x, a0, a1, a2, b1, b2] = Rec n 1 (sub' (sub' (add (add (mul a0 x) (mul a1 (dly 1 x))) (mul a2 (dly 2 x))) (mul b1 y)) (mul b2 (dly 1 y)))
+biquadLoop ts@[x, a0, a1, a2, b1, b2] = mkRec n 1 (sub' (sub' (add (add (mul a0 x) (mul a1 (dly 1 x))) (mul a2 (dly 2 x))) (mul b1 y)) (mul b2 (dly 1 y)))
   where
     n = freshLoop ts
     y = Hist n
@@ -187,7 +326,7 @@ biquadLoop ts = error ("MaxGen.Lite.Expr.biquadLoop: bad arity " ++ show (length
 -- It selects one slide value; summing a term per branch let a NaN in the
 -- unused one reach the output.
 slideLoop :: [Term] -> Term
-slideLoop ts@[x, up, down] = Rec n 1 (app Add [y, app Div [d, app Max [app Switch [app Gt [d, Const 0], up, down], Const 1]]])
+slideLoop ts@[x, up, down] = mkRec n 1 (app Add [y, app Div [d, app Max [app Switch [app Gt [d, Const 0], up, down], Const 1]]])
   where
     n = freshLoop ts
     y = Hist n
@@ -197,12 +336,7 @@ slideLoop ts = error ("MaxGen.Lite.Expr.slideLoop: bad arity " ++ show (length t
 -- | A loop id that neither shadows a loop variable the terms read nor
 -- collides with a loop inside them.
 freshLoop :: [Term] -> Int
-freshLoop = (1 +) . maximum . (0 :) . map top
-  where
-    top (Rec m _ b) = max m (top b)
-    top (Hist m) = m
-    top (App _ ts) = maximum (0 : map top ts)
-    top _ = 0
+freshLoop = (1 +) . maximum . (0 :) . map idTop
 
 -- | GenExpr for a gen codebox, reading @in1..inN@ and writing @out1..@.
 genCode :: Int -> Graph -> String
@@ -258,6 +392,9 @@ genName op = case op of
   Abs -> "abs"
   Sqrt -> "sqrt"
   Gt -> "gt"
+  Lt -> "lt"
+  Equal -> "eq"
+  Neq -> "neq"
   Switch -> "switch"
   _ -> error ("MaxGen.Lite.Expr.genName: no gen function for " ++ show op)
 
@@ -331,13 +468,14 @@ mspPlan op args = case (op, args) of
   (Delay n, [(x, _)]) -> ("delay~", [fromIntegral n, fromIntegral n], [(x, 0)])
   (Biquad, (x, _) : cs) -> withParams "biquad~" 0 x cs
   (Slide, (x, _) : cs) -> withParams "slide~" 1 x cs
+  (Selector, (k, _) : ins) -> ("selector~", [fromIntegral (length ins)], (k, 0) : zip (map fst ins) [1 ..])
   (_, [(_, Just c)]) | op `elem` [Cycle, Phasor] -> (oscName, [c], [])
   (_, [(x, _)]) -> (unaryName, [], [(x, 0)])
   (Clip, [(x, _), lo, hi]) ->
     ("clip~", [fromMaybe 0 (snd lo), fromMaybe 1 (snd hi)], (x, 0) : [(j, k) | ((j, Nothing), k) <- [(lo, 1), (hi, 2)]])
   (_, [(a, _), (_, Just c)]) -> (binName, [c], [(a, 0)])
   (_, [(_, Just c), (b, _)])
-    | op `elem` [Add, Mul, Min, Max] -> (binName, [c], [(b, 0)])
+    | op `elem` [Add, Mul, Min, Max, Equal, Neq] -> (binName, [c], [(b, 0)])
     | otherwise -> (revName, [c], [(b, 0)])
   (_, [(a, _), (b, _)]) -> (binName, [], [(a, 0), (b, 1)])
   _ -> error ("MaxGen.Lite.Expr.mspPlan: bad arity for " ++ show op)
@@ -358,10 +496,26 @@ mspPlan op args = case (op, args) of
       Div -> "/~"
       Min -> "minimum~"
       Max -> "maximum~"
+      Gt -> ">~"
+      Lt -> "<~"
+      Equal -> "==~"
+      Neq -> "!=~"
       _ -> error ("MaxGen.Lite.Expr.mspPlan: not binary: " ++ show op)
-    revName = if op == Sub then "!-~" else "!/~"
+    -- constant on the left: c - x, c / x, c > x as x < c
+    revName = case op of
+      Sub -> "!-~"
+      Gt -> "<~"
+      Lt -> ">~"
+      _ -> "!/~"
     -- constants as arguments (dflt under a cord); signals to inlets 1..
     withParams name dflt x cs = (name, [fromMaybe dflt c | (_, c) <- cs], (x, 0) : [(j, k) | ((j, Nothing), k) <- zip cs [1 ..]])
+
+-- | Inlets and outlets of an MSP object whose port count follows its
+-- arguments; the generated signatures give the rest.
+mspPorts :: String -> [Double] -> Maybe (Int, Int)
+mspPorts name args = case (name, args) of
+  ("selector~", n : _) -> Just (round n + 1, 1)
+  _ -> Nothing
 
 -- | @440@ rather than @440.0@.
 num :: Double -> String

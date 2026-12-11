@@ -139,6 +139,8 @@ out1 = v14;
 
 - Operators: `+ - * /`, `abs`, `min`, `max`, `cycle`, `phasor`, `noise`, `tanh`, `clip`, `mtof`, `sqrt`, `delay`. Each means the same in both backends, checked in Max by `make probe` (see Simulator).
 
+- Comparisons `gt`, `lt` and `eq` give 1 or 0. `switch c a b` is `a` where `c` is not 0, else `b`: gen `switch`, MSP `selector~ 2`.
+
 - Filters: `biquad a0 a1 a2 b1 b2 x` (`biquad~`) and `slide up down x` (`slide~`). They need no `feedback`, so both backends take them; gen expands each into a `History` loop. `biquad` coefficients are numbers: `biquad~` reads a signal coefficient once per vector, with `smooth` on or off. Slide values are time constants in samples.
 
   ```haskell
@@ -171,7 +173,7 @@ out1 = v14;
   glide = S.slide 2400 2400
   ```
 
-- Limit: the compiler walks the expanded expression tree. A value reused many levels deep is walked once per use.
+- A value reused in an expression is compiled once, however deep: 64 levels of `v + v` compile to 64 additions.
 
 ## Simulator
 

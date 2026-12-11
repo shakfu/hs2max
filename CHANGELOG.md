@@ -22,6 +22,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
   `biquad` coefficients are numbers, not signals. Measured in Max, `biquad~` reads a signal coefficient once per vector. With `smooth 1`, the default, it ramps to the new value across the vector; with `smooth 0` it holds it. Neither matches gen, which would read it every sample.
 
+- `make dist-lite` builds `build/dist/maxgen-lite`: the MicroHs compiler with maxgen-lite embedded, 1.9 MiB, which runs `maxgen-lite -r Patch.hs` with no C compiler. It sets a 10M-cell heap instead of MicroHs's 50M (peak RSS 181 MiB instead of 796 MiB; measurements in `docs/dev/native-lite-heap.md`). `lite/dist/LiteMain.hs` passes `-q`, since an embedded binary otherwise warns about a missing `mhs.conf` on stdout on every run. `scripts/dist_lite_report.py` fails the build if a patch prints anything, or if a type error does not print and exit 1. CI builds a static `linux-x86_64` and `linux-arm64` binary and a universal macOS one on every push; a `lite-v*` tag publishes them as release archives with `SHA256SUMS`. A universal macOS binary avoids an Intel runner. The macOS binary is not signed.
+
+- Comparisons `gt`, `lt`, `eq` (1 or 0) and `switch c a b` (`a` where `c` is not 0, else `b`), in both packages. gen writes `gt`, `lt`, `eq` and `switch`. MSP writes `>~`, `<~` and `==~`, flipping `>~` and `<~` when the constant is on the left. It runs `switch` as `selector~ 2` with control `2 - (c != 0)`; the `!=~ 0` is dropped when `c` is a comparison. MSP has no conditional operator, and arithmetic selection (`b + c * (a - b)`) would let a NaN or infinity in the branch not taken reach the output. The signal function is `switch`, not `select`, because `select` is already the Max object. Six probes check them in Max.
+
 - `test/data/probe.wav`: the first 1024 samples after the impulse of a Max recording, 50 channels. The probe tests read it when `build/out/probe.wav` is absent, so they run on a clean checkout. `make probe-fixture` refreshes it.
 
 - `make gen` reads py2max's public `has_fixed_ports` and `get_object_info` instead of `_ARG_RESOLVERS`, `_VARIABLE_IO` and `_object_data`. It needs py2max 0.7.1 or later.
@@ -60,9 +64,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - `MAXGEN_PY2MAX` and the probe's WAV path may contain spaces. `MAXGEN_PY2MAX` is split on spaces outside single or double quotes.
 
-- The gen expansion of `slide` selects one slide value, `y + d / max(switch(gt(d, 0), up, down), 1)`. It added a term per branch, `max(d, 0) / up + min(d, 0) / down`. A NaN in the slide value not taken then gave `0 / NaN`, so the output was NaN where `slide~` is finite. It made the random backend tests fail intermittently; seed 683266256 fails at test 1383 with `--qc-max-success=2000`. Gen `gt` and `switch` have not yet been recorded by the probe.
+- The gen expansion of `slide` selects one slide value, `y + d / max(switch(gt(d, 0), up, down), 1)`. It added a term per branch, `max(d, 0) / up + min(d, 0) / down`. A NaN in the slide value not taken then gave `0 / NaN`, so the output was NaN where `slide~` is finite. It made the random backend tests fail intermittently; seed 683266256 fails at test 1383 with `--qc-max-success=2000`.
 
 - `readWav` returns `Left` for a truncated `fmt` chunk or zero channels instead of throwing.
+
+- A signal value reused in an expression is compiled once. `compile`, `lowerGen`, `recTerm` and `hasLoop` walked the expanded tree, so 64 levels of `v + v` took 2^64 steps, and `lowerGen` copied each use. Each `App` and `Rec` now carries a 64-bit structural hash, built from its children's in O(1), and passes memoize by it. Graph nodes are still merged by exact comparison. A hash collision between two different subterms would merge them; for n subterms the chance is about n^2 / 2^65. Observable sharing (`StableName`) was the alternative, but MicroHs has none. `Term` is now abstract except `Const` and `Input`; `lowerGen` takes all outputs, so they share one lowered graph. In maxgen-lite, an error in a reused value is reported once instead of once per use.
+
+  The node tables are hash-keyed trees instead of association lists, so building a graph of n distinct nodes is no longer O(n^2): a 2000-term `gen` expression builds in 4.9 s instead of 21.3 s, with the same output.
 
 ## [0.1.0]
 

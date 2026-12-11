@@ -1,0 +1,36 @@
+# Push a tag lite-vX.Y.Z to build maxgen-lite for each platform and publish
+# the archives and SHA256SUMS as a GitHub release.
+name: release-lite
+
+on:
+  push:
+    tags: ["lite-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/dist-lite.yml
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          sha256sum -- *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$TAG" ./*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --title "maxgen-lite ${TAG#lite-v}" \
+            --notes "maxgen-lite ${TAG#lite-v}: the MicroHs compiler with maxgen-lite embedded. Run \`maxgen-lite -r Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."

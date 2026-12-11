@@ -98,6 +98,12 @@ probes =
   , -- Last, so a recording from before it still lines up with the other channels.
     Probe "outletOrder" "output k leaves outlet k" (Both3 threeOuts) Exact
   , Probe "outletX" "Max numbers outlets by x, not creation order" (MSPMirrored threeOuts) Exact
+  , Probe "gt" "gt and >~ with a constant operand" (Both (\(_, _, r) -> S.gt r 0.5)) Exact
+  , Probe "gtConstantLeft" "a constant on the left of gt (<~ 1)" (Both (\(_, _, r) -> S.gt 1 r)) Exact
+  , Probe "lt" "lt and <~ with two signals" (Both (\(_, _, r) -> S.lt r (r * r - 2))) Exact
+  , Probe "eq" "eq and ==~ are 1 only where the ramp is exactly 0" (Both (\(_, _, r) -> S.eq r 0)) Exact
+  , Probe "switch" "switch and selector~ 2 with a comparison condition" (Both (\(_, f, r) -> S.switch (S.gt r 0) (S.cycle f) r)) Exact
+  , Probe "switchSignal" "switch with a non-boolean condition (!=~ 0, sig~ inputs)" (Both (\(_, _, r) -> S.switch r 1 (-1))) Exact
   ]
 
 -- | Three outputs that differ from the first sample on.

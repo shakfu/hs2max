@@ -34,6 +34,10 @@ module MaxGen.Signal
   , sqrt
   , min
   , max
+  , gt
+  , lt
+  , eq
+  , switch
   , delay
   , feedback
   , feedbackN
@@ -64,7 +68,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.TypeLits (KnownSymbol, symbolVal)
 import MaxGen.Layout (boxWidthFor)
-import MaxGen.Lite.Expr (GNode (..), Graph (..), LoopVar (..), MspOps (..), Op (..), Term (..), app, compile, lowerGen, mspBody, num, recTerm)
+import MaxGen.Lite.Expr (GNode (..), Graph (..), LoopVar (..), MspOps (..), Op (..), Term (..), app, compile, lowerGen, lowerMSP, mspBody, mspPorts, num, recTerm)
 import MaxGen.Lite.Expr qualified as E
 import MaxGen.Objects qualified as O
 import MaxGen.Patch (Patch, addBox, addLine, runPatch)
@@ -130,7 +134,7 @@ phasor = un Phasor
 
 -- | White noise. The label tells generators apart.
 noise :: Text -> Sig l 'Signal
-noise label = Sig (App (Noise (T.unpack label)) [])
+noise label = Sig (app (Noise (T.unpack label)) [])
 
 tanh, mtof, sqrt :: Sig l 'Signal -> Sig l 'Signal
 tanh = un Tanh
@@ -140,6 +144,17 @@ sqrt = un Sqrt
 min, max :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
 min = bin Min
 max = bin Max
+
+-- | Comparisons: 1 when true, else 0. @gt a b@ is @a > b@.
+gt, lt, eq :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
+gt = bin Gt
+lt = bin Lt
+eq = bin Equal
+
+-- | @switch c a b@ is @a@ where @c@ is not 0, else @b@. MSP runs it as
+-- @selector~ 2@.
+switch :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
+switch (Sig c) (Sig a) (Sig b) = Sig (app Switch [c, a, b])
 
 -- | @clip lo hi x@. When @lo > hi@ the result is @hi@, as in Max.
 clip :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
@@ -199,7 +214,7 @@ gen ::
   (HL (Sig l) ins -> HL (Sig l) outs) -> Patch s (Node s "gen.codebox~" (InletRejects ins) outs)
 gen f = do
   let ins = mkInputs @ins 1
-      outs = map lowerGen (hmap term (f ins))
+      outs = lowerGen (hmap term (f ins))
   unsafeNode <$> rawGen (hlength ins) (length outs) (genCode (hlength ins) (compile outs))
 
 -- | A @gen.codebox~@ with hand-written code and stated port counts; unchecked.
@@ -229,7 +244,7 @@ msp f = do
       nIn = hlength ins
       outs = hmap term (f ins)
       nOut = length outs
-      (inner, ()) = runPatch (mspBody mspOps nIn (compile outs))
+      (inner, ()) = runPatch (mspBody mspOps nIn (compile (lowerMSP outs)))
   unsafeNode <$> subpatcherBox (T.pack (symbolVal (Proxy @name))) nIn nOut inner
 
 mspOps :: MspOps (Patch t) BoxId
@@ -242,9 +257,10 @@ mspBox name args =
     KM.fromList ["outlettype" .= replicate nOut ("signal" :: Text)]
   where
     txt = T.unwords (name : map (T.pack . num) args)
-    (nIn, nOut) = case M.lookup name portTable of
-      Just sig -> (length (sigIns sig), length (sigOuts sig))
-      Nothing -> error ("MaxGen.Signal: no signature for " <> T.unpack name)
+    (nIn, nOut) = case (mspPorts (T.unpack name) args, M.lookup name portTable) of
+      (Just ports, _) -> ports
+      (_, Just sig) -> (length (sigIns sig), length (sigOuts sig))
+      _ -> error ("MaxGen.Signal: no signature for " <> T.unpack name)
 
 portTable :: Map Text Signature
 portTable = M.fromList [(sigName s, s) | s <- O.signatures]

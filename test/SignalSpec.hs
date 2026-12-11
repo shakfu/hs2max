@@ -63,6 +63,17 @@ spec = do
       let lp a x = feedback (\y -> x * a + y * (1 - a))
           code = genOf (gen1 (\x -> lp 0.5 (lp 0.1 x) + lp 0.2 x))
       [count ("History h" <> T.pack (show k) <> ";") code | k <- [1 .. 4 :: Int]] `shouldBe` [1, 1, 1, 0]
+    -- 64 nodes, but a tree of 2^64: these finish only if every pass follows sharing.
+    it "compiles a value shared 64 levels deep once per node" $
+      count " + " (genOf (gen1 (\x -> iterate (\v -> v + v) x !! 64))) `shouldBe` 64
+    it "compiles a shared value inside a loop once per node" $ do
+      let code = genOf (gen1 (\x -> feedback (\y -> iterate (\v -> v + v * y) x !! 64)))
+      (count " + " code, count " * " code) `shouldBe` (64, 64)
+    it "writes comparisons and switch as gen functions" $
+      genOf (gen1 (\x -> S.switch (S.gt x 0) (S.lt x 1) (S.eq x 2)))
+        `shouldBe` "v2 = gt(in1, 0);\nv4 = lt(in1, 1);\nv6 = eq(in1, 2);\nv7 = switch(v2, v4, v6);\nout1 = v7;\n"
+    it "keeps sharing through lowering" $
+      count "phasor(" (genOf (gen1 (\x -> iterate (\v -> S.phasor v + v) x !! 64))) `shouldBe` 64
     it "keeps an unused input's inlet" $
       genOf (() <$ gen @'[ 'Signal, 'Signal] (\(a :& _ :& HNil) -> a :& HNil))
         `shouldBe` "out1 = in1;\nunused_in2 = in2;\n"
@@ -106,6 +117,18 @@ spec = do
       fst (mspOf (msp1 (S.clip (-1) 1))) `shouldBe` [Nothing, Just "clip~ -1 1", Nothing]
     it "makes a sig~ for a constant that feeds a cord" $
       fst (mspOf (msp1 (const 0.25))) `shouldBe` [Nothing, Nothing, Just "sig~ 0.25"]
+    it "runs switch as selector~ 2, control 2 - (c != 0)" $
+      mspOf (msp1 (\x -> S.switch x 1 (-1)))
+        `shouldBe` ( [Nothing, Just "!=~ 0", Just "!-~ 2", Just "selector~ 2", Just "sig~ -1", Just "sig~ 1", Nothing]
+                   , [("obj-1", 0, "obj-2", 0), ("obj-2", 0, "obj-3", 0), ("obj-3", 0, "obj-4", 0), ("obj-6", 0, "obj-4", 1), ("obj-5", 0, "obj-4", 2), ("obj-4", 0, "obj-7", 0)]
+                   )
+    it "feeds a comparison to switch without !=~" $
+      fst (mspOf (msp1 (\x -> S.switch (S.gt x 0.5) (S.cycle x) x)))
+        `shouldBe` [Nothing, Just ">~ 0.5", Just "!-~ 2", Just "cycle~", Just "selector~ 2", Nothing]
+    it "flips a comparison with a constant on the left" $
+      fst (mspOf (msp1 (S.gt 1))) `shouldBe` [Nothing, Just "<~ 1", Nothing]
+    it "builds a value shared 64 levels deep once per node" $
+      length [t | Just t <- fst (mspOf (msp1 (\x -> iterate (\v -> v + v) x !! 64))), t == "+~"] `shouldBe` 64
     it "shares a reused expression as one box" $
       count "cycle~" (T.unwords [t | Just t <- fst (mspOf (msp1 (\x -> let v = voice x in v + v * 0.5)))]) `shouldBe` 2
 

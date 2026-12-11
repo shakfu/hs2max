@@ -8,11 +8,11 @@
 
 - `feedbackN 0` and `delay (-1)` fail at runtime. A type-level `Nat` would reject them at compile time, at the cost of `@n` syntax.
 
-- The compiler walks the expanded expression tree. A value reused many levels deep is walked once per use, which is exponential in the worst case. Observable sharing (`StableName`) or an explicit `share` would fix it.
+- Building a graph of n distinct nodes still grows faster than linear: 1000 terms take 1.8 s, 2000 take 4.9 s. Not profiled; `genCode` and `mspBody` look nodes up by id in lists, a likely cause. Compiling such a source in MicroHs is slower again (30 s for 2000 terms).
 
 ## Coverage
 
-- Add operators, each with a probe: `wrap`, `fold`, `scale`, `pow`, `exp`, `log`, `sin`, comparisons, `selector`/`?:`, interpolating delay reads.
+- Add operators, each with a probe: `wrap`, `fold`, `scale`, `pow`, `exp`, `log`, `sin`, interpolating delay reads.
 
 - `msp` rejects all loops. MSP can loop through a delay of at least one signal vector (`tapin~`/`tapout~`). A `'VectorLoop` index could allow that.
 
@@ -24,7 +24,11 @@
 
 - File `docs/dev/issues/microhs-do-block-desugar.md` upstream: a `do` block compiles in near-cubic time (500 boxes: 219 s).
 
-- File `docs/dev/issues/microhs-embedded-config-warning.md` upstream. Until fixed, the release binary passes `-q`, or every run prints an `mhs.conf` warning on stdout.
+- File `docs/dev/issues/microhs-embedded-config-warning.md` upstream. Until fixed, `lite/dist/LiteMain.hs` passes `-q`.
+
+- Sign and notarize the macOS release binary. It needs an Apple Developer ID certificate and secrets in the release workflow.
+
+- Build a Windows release binary. MicroHs has a `src/runtime/windows` configuration; it is untested here.
 
 - `make probe` needs a manual step: open the patch in Max. Max has no headless mode, so it cannot run in CI.
 

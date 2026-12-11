@@ -1,0 +1,44 @@
+# Build the maxgen-lite binary (make dist-lite) for each platform, check it
+# with scripts/dist_lite_report.py, and upload a .tar.gz with its licenses.
+# Called by ci.yml and release-lite.yml.
+name: dist-lite
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            cflags: -static
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
+            cflags: -static
+          - os: macos-latest
+            name: macos-universal
+            cflags: -arch arm64 -arch x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make dist-lite DIST_CFLAGS="${{ matrix.cflags }}"
+      - name: Package
+        run: |
+          d=maxgen-lite-${{ matrix.name }}
+          mkdir -p "build/pkg/$d"
+          cp build/dist/maxgen-lite "build/pkg/$d/"
+          cp LICENSE "build/pkg/$d/LICENSE"
+          cp vendor/MicroHs/LICENSE "build/pkg/$d/LICENSE.MicroHs"
+          cp vendor/ghc-compat/LICENSE "build/pkg/$d/LICENSE.ghc-compat"
+          tar -czf "build/pkg/$d.tar.gz" -C build/pkg "$d"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maxgen-lite-${{ matrix.name }}
+          path: build/pkg/maxgen-lite-${{ matrix.name }}.tar.gz
+          if-no-files-found: error

@@ -27,10 +27,13 @@ jobs:
       - run: cabal build all --enable-tests
       - run: cabal test all --test-show-details=direct
 
-  # maxgen-lite under MicroHs, built from the C in vendor/MicroHs. dist-lite
-  # reports the native binary's size, timings and peak memory on Linux.
+  # maxgen-lite under MicroHs, built from the C in vendor/MicroHs.
   microhs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make test-mhs demo-lite dist-lite
+      - run: make test-mhs demo-lite
+
+  # The release binaries, built and checked on every push.
+  dist-lite:
+    uses: ./.github/workflows/dist-lite.yml
