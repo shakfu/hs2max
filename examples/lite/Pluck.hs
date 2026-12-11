@@ -2,12 +2,12 @@
 -- through a d-sample delay, averaged with the previous sample so the tone
 -- decays; its pitch is about samplerate / (d + 0.5). The loop is gen only.
 --
--- Run: maxgen-lite -r Pluck.hs   (writes Pluck.maxpat)
+-- Run: hs2max-lite -r Pluck.hs   (writes Pluck.maxpat)
 module Main (main) where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 import System.Exit (exitFailure)
 
 string :: Int -> Sig -> Sig

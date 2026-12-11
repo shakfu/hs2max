@@ -1,13 +1,13 @@
--- | maxgen with the port model in values instead of types. It compiles
+-- | hs2max with the port model in values instead of types. It compiles
 -- under MicroHs and GHC, using only @base@ and 'RankNTypes'.
 --
 -- '~>' checks each cord as it is added; 'build' returns every bad cord.
 -- The scope parameter @s@ still makes a box from another patcher a
 -- compile error, as in 'Control.Monad.ST.ST'.
 --
--- Object constructors live in "MaxGen.Lite.Objects" and signal operators
--- in "MaxGen.Lite.Signal"; import both qualified.
-module MaxGen.Lite
+-- Object constructors live in "Hs2Max.Lite.Objects" and signal operators
+-- in "Hs2Max.Lite.Signal"; import both qualified.
+module Hs2Max.Lite
   ( -- * Ports
     Msg (..)
   , Spec (..)
@@ -53,5 +53,5 @@ module MaxGen.Lite
   , feedback
   ) where
 
-import MaxGen.Lite.Core
-import MaxGen.Lite.Signal (Sig, feedback, gen, msp)
+import Hs2Max.Lite.Core
+import Hs2Max.Lite.Signal (Sig, feedback, gen, msp)

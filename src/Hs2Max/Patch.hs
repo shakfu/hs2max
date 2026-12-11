@@ -1,8 +1,8 @@
--- | The untyped builder under "MaxGen.Typed": ids, placement, boxes and cords.
+-- | The untyped builder under "Hs2Max.Typed": ids, placement, boxes and cords.
 --
 -- @s@ names one patcher, as in 'Control.Monad.ST.ST'. Box handles carry it,
 -- so a handle from one patcher cannot be used in another.
-module MaxGen.Patch
+module Hs2Max.Patch
   ( Patch
   , runPatch
   , addBox
@@ -20,8 +20,8 @@ import Data.Kind (Type)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Map.Strict qualified as M
-import MaxGen.Layout (gridPos, pad)
-import MaxGen.Types
+import Hs2Max.Layout (gridPos, pad)
+import Hs2Max.Types
 
 data St = St
   { stNext :: !Int

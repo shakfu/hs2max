@@ -1,11 +1,11 @@
 -- | Random notes through two voices, written to build/out/lite-synth.maxpat:
 -- gen~ with a lowpass loop on the left, MSP an octave down on the right.
--- The same patch as MaxGen.Demo. Run: make demo-lite
+-- The same patch as Hs2Max.Demo. Run: make demo-lite
 module Main (main) where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 import System.Exit (exitFailure)
 
 -- Two detuned oscillators, soft-clipped. Usable in either backend.

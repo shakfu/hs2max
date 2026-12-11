@@ -2,7 +2,7 @@
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
-export MAXGEN_PY2MAX ?= uv run --project "$(PY2MAX)" py2max
+export HS2MAX_PY2MAX ?= uv run --project "$(PY2MAX)" py2max
 
 build:
 	cabal build all
@@ -11,7 +11,7 @@ test: build
 	cabal test all --test-show-details=direct
 
 demo:
-	cabal run maxgen-demo
+	cabal run hs2max-demo
 
 # MicroHs, vendored at the commit in vendor/MicroHs.ref; update it with
 # scripts/vendor.sh. make builds mhs on first use. -C caches modules.
@@ -37,9 +37,9 @@ demo-lite: $(MHS)
 	$(RUNMHS) -C -ilite/src lite/app/Demo.hs -r
 
 # Build each examples/lite patch into build/out/examples-lite with the
-# maxgen-lite binary: build/dist/maxgen-lite by default, or a release binary
-# with LITE=path/to/maxgen-lite.
-LITE ?= $(DIST)/maxgen-lite
+# hs2max-lite binary: build/dist/hs2max-lite by default, or a release binary
+# with LITE=path/to/hs2max-lite.
+LITE ?= $(DIST)/hs2max-lite
 
 examples-lite: $(LITE)
 	mkdir -p build/out/examples-lite
@@ -56,24 +56,24 @@ $(MCABAL)/bin/mcabal: $(MHS)
 	$(MAKE) -C "$(MICROHS)" install MCABAL="$(MCABAL)"
 	cd vendor/ghc-compat && $(MCENV) mcabal -q install
 
-# Browser playground in build/web: the MicroHs compiler with maxgen-lite
+# Browser playground in build/web: the MicroHs compiler with hs2max-lite
 # embedded, as wasm. Needs emscripten.
 WEB := $(CURDIR)/build/web
 
 web: $(MCABAL)/bin/mcabal
 	cd lite && $(MCENV) mcabal install
 	mkdir -p "$(WEB)"
-	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc MicroHs.Main --embed-packages base:ghc-compat:maxgen-lite -o"$(WEB)/mhs-maxgen.c"
+	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc MicroHs.Main --embed-packages base:ghc-compat:hs2max-lite -o"$(WEB)/mhs-hs2max.c"
 	# -include: the generated FFI code calls waitpid without <sys/wait.h>
-	cd "$(MICROHS)" && emcc -O3 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(WEB)/mhs-maxgen.c" -lm \
+	cd "$(MICROHS)" && emcc -O3 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(WEB)/mhs-hs2max.c" -lm \
 	  -sMODULARIZE -sEXPORT_NAME=createMhs "-sEXPORTED_RUNTIME_METHODS=['FS','callMain']" -sINVOKE_RUN=0 \
-	  -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB -Wno-address-of-packed-member -o "$(WEB)/mhs-maxgen.js"
-	rm "$(WEB)/mhs-maxgen.c"
+	  -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB -Wno-address-of-packed-member -o "$(WEB)/mhs-hs2max.js"
+	rm "$(WEB)/mhs-hs2max.c"
 	cp -R lite/web/index.html lite/web/vendor "$(WEB)/"
 
-# build/dist/maxgen-lite: the MicroHs compiler with maxgen-lite embedded
+# build/dist/hs2max-lite: the MicroHs compiler with hs2max-lite embedded
 # (lite/dist/LiteMain.hs), then a report of its size, linked libraries and
-# timings. `maxgen-lite -r Patch.hs` needs no C compiler. The default heap is
+# timings. `hs2max-lite -r Patch.hs` needs no C compiler. The default heap is
 # 50M cells (800 MB, all touched); 10M fits a 1000-box patch 2.5 times over.
 # DIST_CFLAGS adds cc flags: -static for a Linux binary that does not depend
 # on the glibc version, -arch arm64 -arch x86_64 for a universal macOS one.
@@ -81,16 +81,16 @@ web: $(MCABAL)/bin/mcabal
 DIST_CFLAGS ?=
 DIST_SRC := $(shell find lite/src lite/dist -name '*.hs') $(wildcard $(MICROHS)/src/MicroHs/*.hs) $(MICROHS)/generated/mhs.c
 
-dist-lite: $(DIST)/maxgen-lite
-	python3 -I scripts/dist_lite_report.py "$(DIST)/maxgen-lite" lite/app/Demo.hs
+dist-lite: $(DIST)/hs2max-lite
+	python3 -I scripts/dist_lite_report.py "$(DIST)/hs2max-lite" lite/app/Demo.hs
 
-$(DIST)/maxgen-lite: $(MCABAL)/bin/mcabal $(DIST_SRC)
+$(DIST)/hs2max-lite: $(MCABAL)/bin/mcabal $(DIST_SRC)
 	cd lite && $(MCENV) mcabal install
 	mkdir -p "$(DIST)"
-	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc -i"$(CURDIR)/lite/dist" LiteMain --embed-packages base:ghc-compat:maxgen-lite -o"$(DIST)/maxgen-lite.c"
+	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc -i"$(CURDIR)/lite/dist" LiteMain --embed-packages base:ghc-compat:hs2max-lite -o"$(DIST)/hs2max-lite.c"
 	# -include: the generated FFI code calls waitpid without <sys/wait.h>
-	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/maxgen-lite.c" -lm $(DIST_CFLAGS) -o "$(DIST)/maxgen-lite"
-	rm "$(DIST)/maxgen-lite.c"
+	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/hs2max-lite.c" -lm $(DIST_CFLAGS) -o "$(DIST)/hs2max-lite"
+	rm "$(DIST)/hs2max-lite.c"
 
 # Build each example of the playground with the browser compiler (Node).
 test-web:
@@ -101,12 +101,12 @@ serve-web:
 
 # Write build/out/probe.maxpat; opening it in Max writes probe.wav for make test.
 probe:
-	cabal run maxgen-probe
+	cabal run hs2max-probe
 
 # Copy the frames the tests read from build/out/probe.wav to test/data.
 probe-fixture:
 	python3 -I scripts/trim_probe.py build/out/probe.wav test/data/probe.wav 16 1024
 
-# Regenerate src/MaxGen/Objects.hs and test/data/oracle.json from py2max.
+# Regenerate src/Hs2Max/Objects.hs and test/data/oracle.json from py2max.
 gen:
 	uv run --project "$(PY2MAX)" python scripts/gen_objects.py

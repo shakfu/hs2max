@@ -1,7 +1,7 @@
 # dist-lite: heap size and compile-time scaling
 
 Measured 2026-12-11 on macOS arm64, MicroHs 0.17.8.0 (`vendor/MicroHs.ref`),
-with `build/dist/maxgen-lite` from `make dist-lite`.
+with `build/dist/hs2max-lite` from `make dist-lite`.
 
 ## Heap: 10M cells
 
@@ -12,7 +12,7 @@ from 796 MiB to 181 MiB and the time rises from 723 ms to 770 ms.
 `+RTS -H<cells> -RTS` overrides the default.
 
 Smallest heap that compiles and runs each patch, from
-`python3 -I scripts/heap_scale.py build/dist/maxgen-lite WORKDIR`
+`python3 -I scripts/heap_scale.py build/dist/hs2max-lite WORKDIR`
 (search step 0.25M cells):
 
 | Shape | n | Source lines | Min heap | Time at 10M |
@@ -36,7 +36,7 @@ The heap table above predates the fix below; its time column is stock MicroHs.
 
 With stock MicroHs a `do` block of n binds compiles in roughly n^2.7 time
 (500 boxes: 219 s). A plain `IO` block of `b<k> <- pure (b<k-1> + k)` lines
-shows the same growth, so the cause is MicroHs, not maxgen-lite.
+shows the same growth, so the cause is MicroHs, not hs2max-lite.
 
 A GHC-profiled build of MicroHs (`-prof`, 50 vs 300 binds) put the growth in
 desugaring; type checking allocation stayed flat. Two O(n^3) terms:
@@ -63,7 +63,7 @@ reaches a fixed point: compiled by itself or by stock mhs, it writes the same
 | 200 | 4668 ms | 1121 ms |
 | 600 | 112240 ms | 10785 ms |
 
-maxgen-lite, `build/dist/maxgen-lite -r`, a line pair per box:
+hs2max-lite, `build/dist/hs2max-lite -r`, a line pair per box:
 
 | Boxes | One `do` block | Blocks of 50 |
 |-|-|-|

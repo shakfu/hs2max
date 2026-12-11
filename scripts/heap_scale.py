@@ -2,7 +2,7 @@
 
 Usage: python3 -I scripts/heap_scale.py BINARY WORKDIR
 
-BINARY is build/dist/maxgen-lite (make dist-lite). Results and the heap
+BINARY is build/dist/hs2max-lite (make dist-lite). Results and the heap
 choice they support: docs/dev/native-lite-heap.md.
 """
 import os, subprocess, sys, time
@@ -11,9 +11,9 @@ binary, work = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 os.makedirs(work, exist_ok=True)
 
 HEAD = """module Main (main) where
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 import Control.Monad (foldM)
 import System.Exit (exitFailure)
 main :: IO ()

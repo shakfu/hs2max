@@ -1,8 +1,8 @@
 -- Compiled without DataKinds: SigS, Mono and Stereo stand in for promoted types.
 module Case where
 
-import MaxGen
-import MaxGen.Signal qualified as S
+import Hs2Max
+import Hs2Max.Signal qualified as S
 
 tone :: SigS l -> SigS l
 tone f = S.cycle f * 0.2

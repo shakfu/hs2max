@@ -2,11 +2,11 @@
 -- and 8, snare on 4 and 12, hi-hat on every even step. trigger fans the
 -- step out right to left; select bangs once per matching step.
 --
--- Run: maxgen-lite -r Sequencer.hs   (writes Sequencer.maxpat)
+-- Run: hs2max-lite -r Sequencer.hs   (writes Sequencer.maxpat)
 module Main (main) where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
 import System.Exit (exitFailure)
 
 -- | Steps that bang a General MIDI drum note into @notes@.

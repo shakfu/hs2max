@@ -2,9 +2,9 @@
 -- which @make test@ then checks against the simulator.
 module Main (main) where
 
-import MaxGen (build)
-import MaxGen.Probe (probePatch)
-import MaxGen.Py2Max qualified as Py
+import Hs2Max (build)
+import Hs2Max.Probe (probePatch)
+import Hs2Max.Py2Max qualified as Py
 import System.Directory (createDirectoryIfMissing, makeAbsolute)
 import System.FilePath ((</>))
 

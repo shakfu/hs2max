@@ -16,7 +16,7 @@
 --
 -- * gen @phasor@ advances, then outputs; gen @sqrt@ of a negative is NaN.
 -- * MSP @phasor~@ wraps only above 1, so it can output exactly 1.
-module MaxGen.Sim
+module Hs2Max.Sim
   ( sampleRate
   , simulate
   , simulateMSP
@@ -39,9 +39,9 @@ import Data.Sequence qualified as Seq
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word64)
-import MaxGen.Signal (GNode (..), Graph (..), LoopVar (..), Op (..), Sig, compile, term)
-import MaxGen.Typed (Msg (..))
-import MaxGen.Types
+import Hs2Max.Signal (GNode (..), Graph (..), LoopVar (..), Op (..), Sig, compile, term)
+import Hs2Max.Typed (Msg (..))
+import Hs2Max.Types
 
 sampleRate :: Double
 sampleRate = 48000
@@ -115,7 +115,7 @@ opStep op st xs = case (op, xs, st) of
     let d = x - y1
         y = y1 + d / (if d > 0 then max up 1 else max down 1)
      in (y, ISlide y)
-  _ -> error ("MaxGen.Sim.opStep: bad call " <> show (op, length xs, st))
+  _ -> error ("Hs2Max.Sim.opStep: bad call " <> show (op, length xs, st))
   where
     advance p f
       | isNaN q || isInfinite q = 0
@@ -177,7 +177,7 @@ data GStmt = DeclHistory Text | DeclDelay Text Int | Assign Text GExpr | Write T
 data GExpr = GNum Double | GVar Text | GBin Text GExpr GExpr | GCall Text [GExpr] | GRead Text Int
   deriving (Show)
 
--- | Run gen codebox text, the subset maxgen writes, for @n@ samples.
+-- | Run gen codebox text, the subset hs2max writes, for @n@ samples.
 runGen :: Int -> [[Double]] -> Text -> Either String [[Double]]
 runGen n inputs0 code = do
   stmts <- traverse parseStmt (filter (not . T.null) (map T.strip (T.lines (T.replace "\r\n" "\n" code))))
@@ -288,11 +288,11 @@ parseAtom a
 readInt :: Text -> Int
 readInt t = case reads (T.unpack t) of
   [(k, "")] -> k
-  _ -> error ("MaxGen.Sim: not an integer: " <> T.unpack t)
+  _ -> error ("Hs2Max.Sim: not an integer: " <> T.unpack t)
 
 -- * MSP
 
--- | Run an MSP patcher (the subset maxgen writes) for @n@ samples. Inlet
+-- | Run an MSP patcher (the subset hs2max writes) for @n@ samples. Inlet
 -- boxes are inputs and outlet boxes outputs, numbered by x as Max does.
 runMSP :: Int -> [[Double]] -> Patcher -> Either String [[Double]]
 runMSP n inputs0 p = do

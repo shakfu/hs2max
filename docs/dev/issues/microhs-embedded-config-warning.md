@@ -7,8 +7,8 @@ Version: MicroHs 0.17.8.0, commit `36905b932e77650309fefd09f3b1caef0e43316b`.
 ## Reproduction
 
 Build an `mhs` with its packages embedded and run it outside the MicroHs
-tree. The warning was seen with maxgen's `make dist-lite` build
-(`--embed-packages base:ghc-compat:maxgen-lite`). The `base`-only commands
+tree. The warning was seen with hs2max's `make dist-lite` build
+(`--embed-packages base:ghc-compat:hs2max-lite`). The `base`-only commands
 below are a reduced form of that build and have not been run:
 
 ```text
@@ -40,4 +40,4 @@ Either of:
 ## Workaround
 
 `-q` suppresses the warning. It keeps compile errors and the program's
-output. The maxgen-lite release binary passes `-q` (`lite/dist/LiteMain.hs`).
+output. The hs2max-lite release binary passes `-q` (`lite/dist/LiteMain.hs`).

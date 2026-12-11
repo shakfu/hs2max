@@ -24,7 +24,7 @@ mkdir -p vendor/MicroHs
 git -C "$TMP" archive FETCH_HEAD -- . ':!tests' ':!benchmarks' ':!boards' ':!web-mhs' | tar -x -C vendor/MicroHs
 # MicroHs tracks generated/base.pkg although its .gitignore has *.pkg; keep
 # it visible to git here. mhs.conf is written by make.
-printf '\n# added by maxgen scripts/vendor.sh\n!generated/base.pkg\n/mhs.conf\n' >> vendor/MicroHs/.gitignore
+printf '\n# added by hs2max scripts/vendor.sh\n!generated/base.pkg\n/mhs.conf\n' >> vendor/MicroHs/.gitignore
 echo "$REF" > vendor/MicroHs.ref
 
 for p in vendor/patches/microhs-*.patch; do

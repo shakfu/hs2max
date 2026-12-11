@@ -1,10 +1,10 @@
-# maxgen
+# hs2max
 
 Max/MSP patch generation in Haskell. A patch is a program: each box is a value, `~>` draws a patchline, and signal expressions compile to a `gen~` codebox or an MSP subpatcher. Bad patchlines are reported before Max opens the patch.
 
 There are two implementations. They share the 873 objects and the signal compiler, and write the same JSON for the same patch.
 
-| | maxgen-lite | maxgen |
+| | hs2max-lite | hs2max |
 |-|-|-|
 | Needs | a release binary or a browser | GHC and cabal |
 | A bad cord | listed when `build` runs | a compile error at its line |
@@ -13,20 +13,20 @@ There are two implementations. They share the 873 objects and the signal compile
 | Simulator | no | yes |
 | Guide | [lite/README.md](lite/README.md) | this file |
 
-Start with maxgen-lite. It needs no Haskell toolchain, and its errors have the same text as maxgen's. It provides an integrated MicroHs compiler in two forms: a native binary (`make dist-lite`) and a WebAssembly build that runs the [browser playground](https://shakfu.github.io/maxgen/).
+Start with hs2max-lite. It needs no Haskell toolchain, and its errors have the same text as hs2max's. It provides an integrated MicroHs compiler in two forms: a native binary (`make dist-lite`) and a WebAssembly build that runs the [browser playground](https://shakfu.github.io/hs2max/).
 
-Use maxgen if you already work with GHC, or need what it adds: errors at compile time, the signal simulator, and py2max validation, preview and Max for Live devices.
+Use hs2max if you already work with GHC, or need what it adds: errors at compile time, the signal simulator, and py2max validation, preview and Max for Live devices.
 
-[maxgen and maxgen-lite compared](#maxgen-and-maxgen-lite-compared) shows the same patch in each.
+[hs2max and hs2max-lite compared](#hs2max-and-hs2max-lite-compared) shows the same patch in each.
 
-## maxgen-lite
+## hs2max-lite
 
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 
 synth :: Patch s ()
 synth = do
@@ -42,21 +42,21 @@ main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
 ```
 
 ```text
-maxgen-lite -r Synth.hs    # writes synth.maxpat
+hs2max-lite -r Synth.hs    # writes synth.maxpat
 ```
 
 [lite/README.md](lite/README.md) covers install, boxes, subpatchers and signal expressions. [examples/lite](examples/lite/README.md) has five more programs.
 
-## maxgen
+## hs2max
 
 Typed patch generation on top of [py2max](https://github.com/shakfu/py2max). A patchline between incompatible ports is a compile error. py2max lays out, validates, renders and packages the result.
 
 ```haskell
 {-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}
 
-import MaxGen
-import MaxGen.Objects qualified as O
-import MaxGen.Py2Max qualified as Py
+import Hs2Max
+import Hs2Max.Objects qualified as O
+import Hs2Max.Py2Max qualified as Py
 
 synth :: Patch s ()
 synth = do
@@ -79,7 +79,7 @@ main = do
   Py.save py (Just "flow") "build/out/synth.maxpat" (build synth)
 ```
 
-maxgen code needs three extensions:
+hs2max code needs three extensions:
 
 - `DataKinds`, for port types such as `'Signal` and `inl @1`. The synonyms `SigS`, `Mono` and `Stereo` avoid it in signal types and `gen` calls.
 
@@ -99,7 +99,7 @@ maxgen code needs three extensions:
 | an outer box used inside a subpatcher | `Couldn't match type 't' with 's'` |
 | `toggle [1]` (arguments to a UI box) | `No instance for Num Pair` |
 
-- **Objects:** each of the 873 constructors in `MaxGen.Objects` has a type that lists its inlet rejections and outlet kinds.
+- **Objects:** each of the 873 constructors in `Hs2Max.Objects` has a type that lists its inlet rejections and outlet kinds.
 
 - **Variadic objects:** `trigger`, `pack`, `unpack`, `route`, `select`, `gate`, `dac~` and `adc~` take their port types from their arguments.
 
@@ -120,15 +120,15 @@ maxgen code needs three extensions:
 
 Sound is written as pure expressions and compiled to gen~ or MSP. Control stays in `Patch`, where `>-` chains outlet 0 into inlet 0.
 
-The demo (`MaxGen.Demo`, run by `app/Main.hs`) plays random notes through two voices. The left voice is gen~ with a lowpass loop; the right is MSP an octave down. `make demo` writes `build/out/synth.maxpat` and `build/out/synth.svg`.
+The demo (`Hs2Max.Demo`, run by `app/Main.hs`) plays random notes through two voices. The left voice is gen~ with a lowpass loop; the right is MSP an octave down. `make demo` writes `build/out/synth.maxpat` and `build/out/synth.svg`.
 
 ```haskell
 {-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}
 
-import MaxGen
-import MaxGen.Objects qualified as O
-import MaxGen.Py2Max qualified as Py
-import MaxGen.Signal qualified as S
+import Hs2Max
+import Hs2Max.Objects qualified as O
+import Hs2Max.Py2Max qualified as Py
+import Hs2Max.Signal qualified as S
 
 -- Two detuned oscillators, soft-clipped. Usable in either backend.
 voice :: SigS l -> SigS l
@@ -224,7 +224,7 @@ out1 = v14;
 
 ### Simulator
 
-`MaxGen.Sim` renders expressions offline:
+`Hs2Max.Sim` renders expressions offline:
 
 ```haskell
 -- [0.1, 0.09, 0.081, ...]
@@ -239,7 +239,7 @@ It has three interpreters:
 
 - `evalGraph` runs the compiled graph.
 
-- `runGen` parses and runs the gen code maxgen emits.
+- `runGen` parses and runs the gen code hs2max emits.
 
 - `runMSP` runs the boxes and cords of an emitted MSP subpatcher, using MSP's argument and inlet rules.
 
@@ -247,7 +247,7 @@ The tests check closed forms against `evalGraph`: impulse responses of a one-pol
 
 The interpreters share arithmetic and oscillator code. `runGen` and `runMSP` add what `make probe` measured in Max 9, which differs between the backends:
 
-| | gen | MSP | maxgen |
+| | gen | MSP | hs2max |
 |-|-|-|-|
 | `phasor` | advances, then outputs | outputs, then advances | emits gen `phasor` through a 1-sample `Delay` |
 | `sqrt` of a negative | NaN | 0 | emits gen `sqrt(max(x, 0))` |
@@ -257,7 +257,7 @@ Because of the last row, the random tests compare MSP with `simulateMSP`, which 
 
 The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order, and `hi` when `lo > hi`; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1. For `msp`: output k leaves outlet k, and Max numbers outlets by x, not creation order.
 
-To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 50 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording.
+To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 50 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `Hs2Max.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording.
 
 ### Where the types stop
 
@@ -271,19 +271,19 @@ To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. T
 
 ### How it uses py2max
 
-- **At generation:** `make gen` runs `scripts/gen_objects.py` inside py2max. It writes `src/MaxGen/Objects.hs` and `test/data/oracle.json`. The generated module lives in the repo, so building needs no Python.
+- **At generation:** `make gen` runs `scripts/gen_objects.py` inside py2max. It writes `src/Hs2Max/Objects.hs` and `test/data/oracle.json`. The generated module lives in the repo, so building needs no Python.
 
-- **At runtime:** `MaxGen.Py2Max` writes a `.maxpat` and runs `py2max optimize`, `validate` and `preview`. A `.amxd` destination produces a Max for Live device.
+- **At runtime:** `Hs2Max.Py2Max` writes a `.maxpat` and runs `py2max optimize`, `validate` and `preview`. A `.amxd` destination produces a Max for Live device.
 
 Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 0.7.1, `validate` typed `line~` and `curve~` outlet 1 as a signal, so it rejected a valid cord such as `line~` into `counter`.
 
-`MAXGEN_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
+`HS2MAX_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
 
-## maxgen and maxgen-lite compared
+## hs2max and hs2max-lite compared
 
-maxgen-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks cords when it runs, and returns every error.
+hs2max-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks cords when it runs, and returns every error.
 
-| | maxgen | maxgen-lite |
+| | hs2max | hs2max-lite |
 |-|-|-|
 | Compilers | GHC | MicroHs, GHC, the browser |
 | Dependencies | aeson, text, containers, mtl | base |
@@ -298,12 +298,12 @@ maxgen-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) com
 | Wrong number of `gen` inputs | compile error | pattern-match failure at run time |
 | Box from another patcher | compile error | compile error |
 | py2max | layout, validate, preview, `.amxd` | layout |
-| Simulator (`MaxGen.Sim`) | yes | no |
+| Simulator (`Hs2Max.Sim`) | yes | no |
 
 The same patch in each. A clock drives random notes into a two-input gen~ voice with a one-pole lowpass.
 
 ```haskell
--- maxgen
+-- hs2max
 clock :: Patch s (Node s "metro" '[ '[ ], '[ ]] '[ 'Bang])
 clock = O.toggle [] >- O.metro [250]
 
@@ -324,7 +324,7 @@ patch = do
 ```
 
 ```haskell
--- maxgen-lite
+-- hs2max-lite
 clock :: Patch s (Node s)
 clock = O.toggle [] >- O.metro [250]
 
@@ -344,17 +344,17 @@ patch = do
   osc ~> inl 1 speakers
 ```
 
-The imports are those of the first example; maxgen-lite imports `MaxGen.Lite`, `MaxGen.Lite.Objects` and `MaxGen.Lite.Signal`. Adding `tick <- clock` and `tick ~> osc` to either is an error with the same text:
+The imports are those of the first example; hs2max-lite imports `Hs2Max.Lite`, `Hs2Max.Lite.Objects` and `Hs2Max.Lite.Signal`. Adding `tick <- clock` and `tick ~> osc` to either is an error with the same text:
 
 ```text
 Cannot connect metro outlet 0 (Bang) to gen.codebox~ inlet 0: it rejects Bang
 ```
 
-maxgen reports it at compile time, at the line of the cord. maxgen-lite reports it when `build` runs, with any other bad cords.
+hs2max reports it at compile time, at the line of the cord. hs2max-lite reports it when `build` runs, with any other bad cords.
 
 MicroHs is vendored in `vendor/MicroHs`, with `ghc-compat` in `vendor/ghc-compat`. The Makefile builds them on first use, so the lite targets need only a C compiler and no network.
 
-The browser playground runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded. You edit a patch, build it in the page, and see the patcher drawn. `make web` needs [emscripten](https://emscripten.org) (`brew install emscripten`):
+The browser playground runs the MicroHs compiler as WebAssembly, with hs2max-lite embedded. You edit a patch, build it in the page, and see the patcher drawn. `make web` needs [emscripten](https://emscripten.org) (`brew install emscripten`):
 
 ```sh
 make web        # writes build/web

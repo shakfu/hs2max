@@ -1,4 +1,4 @@
-# Build the maxgen-lite playground (make web), check its examples, and
+# Build the hs2max-lite playground (make web), check its examples, and
 # deploy build/web to GitHub Pages.
 name: pages
 

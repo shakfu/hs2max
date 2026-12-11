@@ -8,12 +8,12 @@ import Data.List (isPrefixOf)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
-import MaxGen
-import MaxGen.Demo (voice)
-import MaxGen.Demo qualified as Demo
-import MaxGen.Objects qualified as O
-import MaxGen.Py2Max qualified as Py
-import MaxGen.Signal qualified as S
+import Hs2Max
+import Hs2Max.Demo (voice)
+import Hs2Max.Demo qualified as Demo
+import Hs2Max.Objects qualified as O
+import Hs2Max.Py2Max qualified as Py
+import Hs2Max.Signal qualified as S
 import System.Directory (createDirectoryIfMissing)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
@@ -96,7 +96,7 @@ spec = do
       (T.null rest, block) `shouldBe` (False, genOf (() <$ Demo.synth))
     it "shows the demo's definitions verbatim" $ do
       readme <- T.readFile "README.md"
-      demo <- T.readFile "src/MaxGen/Demo.hs"
+      demo <- T.readFile "src/Hs2Max/Demo.hs"
       let defs = snd (T.breakOn "-- Two detuned" demo)
       (T.null defs, defs `T.isInfixOf` readme) `shouldBe` (False, True)
     blocks <- runIO (haskellBlocks <$> T.readFile "README.md")
@@ -139,13 +139,13 @@ spec = do
       count "cycle~" (T.unwords [t | Just t <- fst (mspOf (msp1 (\x -> let v = voice x in v + v * 0.5)))]) `shouldBe` 2
 
   describe "py2max" $ do
-    py <- runIO (fmap (Py.Py2Max . Py.splitCommand) <$> lookupEnv "MAXGEN_PY2MAX")
+    py <- runIO (fmap (Py.Py2Max . Py.splitCommand) <$> lookupEnv "HS2MAX_PY2MAX")
     it "validates a patch mixing control, gen and msp" $ case py of
-      Nothing -> pendingWith "set MAXGEN_PY2MAX (make test does)"
+      Nothing -> pendingWith "set HS2MAX_PY2MAX (make test does)"
       Just p -> do
         let tmp = outDir
         createDirectoryIfMissing True tmp
-        let pat = tmp </> "maxgen-signal.maxpat"
+        let pat = tmp </> "hs2max-signal.maxpat"
             synth = do
               pitch <- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
               g <- gen @'[ 'Signal] $ \(f :& HNil) -> feedback (\y -> voice f * 0.1 + y * 0.9) :& HNil
@@ -176,7 +176,7 @@ haskellBlocks = go . zip [1 ..] . T.lines
 
 -- | A README block as a module: whole modules as written; declarations and
 -- 'Patch' fragments with the extensions and imports the README states. A
--- block whose first line is @-- maxgen-lite@ gets maxgen-lite's instead.
+-- block whose first line is @-- hs2max-lite@ gets hs2max-lite's instead.
 asModule :: Text -> Text
 asModule src
   | "{-#" `T.isPrefixOf` src = src
@@ -188,11 +188,11 @@ asModule src
       _ -> False
     header = T.unlines (exts <> ["module Main (main) where"] <> imports <> ["main :: IO ()", "main = pure ()"])
     (exts, imports)
-      | take 1 (T.lines src) == ["-- maxgen-lite"] =
+      | take 1 (T.lines src) == ["-- hs2max-lite"] =
           ( ["{-# LANGUAGE OverloadedStrings #-}"]
-          , ["import MaxGen.Lite", "import MaxGen.Lite.Objects qualified as O", "import MaxGen.Lite.Signal qualified as S"]
+          , ["import Hs2Max.Lite", "import Hs2Max.Lite.Objects qualified as O", "import Hs2Max.Lite.Signal qualified as S"]
           )
       | otherwise =
           ( ["{-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}"]
-          , ["import MaxGen", "import MaxGen.Objects qualified as O", "import MaxGen.Signal qualified as S", "import MaxGen.Sim"]
+          , ["import Hs2Max", "import Hs2Max.Objects qualified as O", "import Hs2Max.Signal qualified as S", "import Hs2Max.Sim"]
           )

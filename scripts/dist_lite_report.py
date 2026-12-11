@@ -1,4 +1,4 @@
-"""Report on a native maxgen-lite binary: size, linked libraries, timings.
+"""Report on a native hs2max-lite binary: size, linked libraries, timings.
 
 Usage: python3 -I scripts/dist_lite_report.py BINARY DEMO.hs
 

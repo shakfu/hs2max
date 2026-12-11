@@ -16,7 +16,7 @@
 -- They set the 'Loop' index, and 'msp' accepts only 'NoLoop': MSP cannot run
 -- a loop shorter than its signal vector, gen~ can. 'delay' without a loop
 -- works in both.
-module MaxGen.Signal
+module Hs2Max.Signal
   ( -- * Expressions
     Sig
   , Loop (..)
@@ -67,13 +67,13 @@ import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.TypeLits (KnownSymbol, symbolVal)
-import MaxGen.Layout (boxWidthFor)
-import MaxGen.Lite.Expr (GNode (..), Graph (..), LoopVar (..), MspOps (..), Op (..), Term (..), app, compile, lowerGen, lowerMSP, mspBody, mspPorts, num, recTerm)
-import MaxGen.Lite.Expr qualified as E
-import MaxGen.Objects qualified as O
-import MaxGen.Patch (Patch, addBox, addLine, runPatch)
-import MaxGen.Typed (HL (..), InletRejects, Msg (..), Node, Signature (..), hlength, hmap, inletBox, outletBox, subpatcherBox, unsafeNode)
-import MaxGen.Types (BoxId)
+import Hs2Max.Layout (boxWidthFor)
+import Hs2Max.Lite.Expr (GNode (..), Graph (..), LoopVar (..), MspOps (..), Op (..), Term (..), app, compile, lowerGen, lowerMSP, mspBody, mspPorts, num, recTerm)
+import Hs2Max.Lite.Expr qualified as E
+import Hs2Max.Objects qualified as O
+import Hs2Max.Patch (Patch, addBox, addLine, runPatch)
+import Hs2Max.Typed (HL (..), InletRejects, Msg (..), Node, Signature (..), hlength, hmap, inletBox, outletBox, subpatcherBox, unsafeNode)
+import Hs2Max.Types (BoxId)
 import Prelude hiding (cycle, max, min, sqrt, tanh)
 import Prelude qualified as P
 
@@ -117,7 +117,7 @@ instance (k ~ 'Signal) => Num (Sig l k) where
   (*) = bin Mul
   negate = bin Sub 0
   abs = un Abs
-  signum = error "MaxGen.Signal: signum has no MSP object"
+  signum = error "Hs2Max.Signal: signum has no MSP object"
   fromInteger = Sig . Const . fromInteger
 
 instance (k ~ 'Signal) => Fractional (Sig l k) where
@@ -181,14 +181,14 @@ feedback = feedbackN 1
 -- @feedbackN 100 (\\y -> x + y * 0.5)@ is a comb filter. @d@ must be at least 1.
 feedbackN :: Int -> (Sig 'Loop 'Signal -> Sig 'Loop 'Signal) -> Sig 'Loop 'Signal
 feedbackN d f
-  | d < 1 = error ("MaxGen.Signal.feedbackN: a loop needs a delay of at least 1, got " <> show d)
+  | d < 1 = error ("Hs2Max.Signal.feedbackN: a loop needs a delay of at least 1, got " <> show d)
   | otherwise = Sig (recTerm d (term . f . Sig))
 
 -- | The input @d@ samples earlier, 0 before that. No loop, so MSP can run it
 -- (as @delay~@).
 delay :: Int -> Sig l 'Signal -> Sig l 'Signal
 delay d x
-  | d < 0 = error ("MaxGen.Signal.delay: negative delay " <> show d)
+  | d < 0 = error ("Hs2Max.Signal.delay: negative delay " <> show d)
   | d == 0 = x
   | otherwise = un (Delay d) x
 
@@ -260,7 +260,7 @@ mspBox name args =
     (nIn, nOut) = case (mspPorts (T.unpack name) args, M.lookup name portTable) of
       (Just ports, _) -> ports
       (_, Just sig) -> (length (sigIns sig), length (sigOuts sig))
-      _ -> error ("MaxGen.Signal: no signature for " <> T.unpack name)
+      _ -> error ("Hs2Max.Signal: no signature for " <> T.unpack name)
 
 portTable :: Map Text Signature
 portTable = M.fromList [(sigName s, s) | s <- O.signatures]

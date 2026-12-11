@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Max patch playground</title>
-<meta name="claude:search" content="A browser playground for maxgen-lite: write a Max/MSP patch in Haskell, compile it in the page with the MicroHs compiler, and see the patcher drawn with its boxes and cords. Build errors such as a bang cabled into a signal inlet are listed beside the code. The result can be copied or saved as a .maxpat file for Max.">
+<meta name="claude:search" content="A browser playground for hs2max-lite: write a Max/MSP patch in Haskell, compile it in the page with the MicroHs compiler, and see the patcher drawn with its boxes and cords. Build errors such as a bang cabled into a signal inlet are listed beside the code. The result can be copied or saved as a .maxpat file for Max.">
 <style>
 @font-face{font-family:Lato;font-weight:400;font-display:swap;src:url(vendor/fonts/lato-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Lato;font-weight:700;font-display:swap;src:url(vendor/fonts/lato-latin-700-normal.woff2) format("woff2")}
@@ -63,7 +63,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
 </head>
 <body>
 <header>
-  <h1>Max patch playground <small>maxgen-lite, compiled in your browser by MicroHs</small></h1>
+  <h1>Max patch playground <small>hs2max-lite, compiled in your browser by MicroHs</small></h1>
   <div class="tools">
     <select id="example" aria-label="Example patch">
       <option value="voices">Two voices (gen~ and MSP)</option>
@@ -85,20 +85,20 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <p id="status">Fetching compiler: <b id="bytes">0 KB</b></p>
       <div class="bar"><i id="prog"></i></div>
       <ul id="errs"></ul>
-      <p class="note">Arrange places boxes in rows by signal flow, here and in the saved file; off keeps maxgen's grid. In Max, File › New From Clipboard opens copied JSON.</p>
+      <p class="note">Arrange places boxes in rows by signal flow, here and in the saved file; off keeps hs2max's grid. In Max, File › New From Clipboard opens copied JSON.</p>
     </section>
   </div>
   <div id="split" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="code" aria-label="Resize the patcher and code panes" aria-valuemin="20" aria-valuemax="80" title="Drag to resize; double-click resets"></div>
   <div id="code"><textarea id="fallback" spellcheck="false" aria-label="Patch source, Patch.hs"></textarea><div id="editor" hidden></div></div>
 </main>
-<script src="mhs-maxgen.js"></script>
+<script src="mhs-hs2max.js"></script>
 <script>
 const EXAMPLES = {
 voices: `module Patch where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 
 -- Two detuned oscillators, soft-clipped. Usable in either backend.
 voice :: Sig -> Sig
@@ -121,8 +121,8 @@ patch = do
 `,
 seq: `module Patch where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
 
 -- Count 0..7 every 200 ms; say "start" on 0 and "middle" on 4.
 patch :: Patch s ()
@@ -141,8 +141,8 @@ patch = do
 `,
 fx: `module Patch where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
 
 -- White noise, scaled inside [p fx] by a float from a number box.
 patch :: Patch s ()
@@ -164,8 +164,8 @@ patch = do
 `,
 bad: `module Patch where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
 
 -- build lists every mistake, in order. Fix them one by one.
 patch :: Patch s ()
@@ -178,7 +178,7 @@ patch = do
   out 1 tick ~> out'     -- metro has one outlet
 `};
 const MAIN = `module Main (main) where
-import MaxGen.Lite (build, writeMaxPat)
+import Hs2Max.Lite (build, writeMaxPat)
 import Patch (patch)
 import System.Exit (exitFailure)
 main :: IO ()
@@ -191,7 +191,7 @@ let ace_ = null, wasmMod = null, result = null, stack = [], downloads = null;
 const getCode = () => ace_ ? ace_.getValue() : fallback.value;
 const setCode = s => { if (ace_) ace_.setValue(s, -1); else fallback.value = s; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const KEY = 'maxgen-lite-playground';
+const KEY = 'hs2max-lite-playground';
 function remember() { try { localStorage.setItem(KEY, JSON.stringify({ ex: $('example').value, code: getCode() })); } catch (e) {} }
 let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 if (saved && EXAMPLES[saved.ex]) $('example').value = saved.ex;
@@ -230,8 +230,8 @@ function setStatus(html) { statusEl.innerHTML = html; }
 
 // ---- compiler: fetch the wasm once, instantiate a fresh compiler per build
 async function loadCompiler() {
-  const res = await fetch('mhs-maxgen.wasm');
-  if (!res.ok) throw new Error('mhs-maxgen.wasm: HTTP ' + res.status);
+  const res = await fetch('mhs-hs2max.wasm');
+  if (!res.ok) throw new Error('mhs-hs2max.wasm: HTTP ' + res.status);
   const total = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
   let got = 0;
   for (;;) {
@@ -408,7 +408,7 @@ loadCompiler().then(() => {
   $('build').disabled = false;
   $('empty').textContent = 'Building the example…';
   return runBuild();
-}).catch(e => { setStatus('<b>The compiler did not load.</b> ' + esc(e.message)); $('empty').textContent = 'mhs-maxgen.wasm did not load. Run make web, then serve build/web.'; });
+}).catch(e => { setStatus('<b>The compiler did not load.</b> ' + esc(e.message)); $('empty').textContent = 'mhs-hs2max.wasm did not load. Run make web, then serve build/web.'; });
 }
 </script>
 <script src="vendor/ace/ace.js"></script>

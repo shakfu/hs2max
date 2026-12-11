@@ -7,7 +7,7 @@
 -- | Objects whose ports follow their arguments. The argument list's type
 -- fixes the port count and, where Max fixes it too, the outlet kinds:
 -- @trigger (TBang :& TInt :& HNil)@ has a 'Bang' outlet and an 'MInt' outlet.
-module MaxGen.Variadic
+module Hs2Max.Variadic
   ( Lit (..)
   , Trig (..)
   , Ch (..)
@@ -26,8 +26,8 @@ import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.TypeLits
-import MaxGen.Patch
-import MaxGen.Typed
+import Hs2Max.Patch
+import Hs2Max.Typed
 
 -- | A literal argument; its kind is what @unpack@ emits for it.
 type Lit :: Msg -> Type

@@ -1,5 +1,5 @@
 cabal-version:      3.0
-name:               maxgen
+name:               hs2max
 version:            0.1.0.0
 synopsis:           Typed Max/MSP patch generation on top of py2max
 license:            MIT
@@ -26,36 +26,36 @@ common shared
 library
   import:           shared
   hs-source-dirs:   src
-  exposed-modules:  MaxGen
-                    MaxGen.Types
-                    MaxGen.Layout
-                    MaxGen.Patch
-                    MaxGen.Typed
-                    MaxGen.Variadic
-                    MaxGen.Objects
-                    MaxGen.Py2Max
-                    MaxGen.Signal
-                    MaxGen.Sim
-                    MaxGen.Probe
-                    MaxGen.Demo
-  build-depends:    maxgen-lite
+  exposed-modules:  Hs2Max
+                    Hs2Max.Types
+                    Hs2Max.Layout
+                    Hs2Max.Patch
+                    Hs2Max.Typed
+                    Hs2Max.Variadic
+                    Hs2Max.Objects
+                    Hs2Max.Py2Max
+                    Hs2Max.Signal
+                    Hs2Max.Sim
+                    Hs2Max.Probe
+                    Hs2Max.Demo
+  build-depends:    hs2max-lite
                   , mtl >=2.3 && <2.4
                   , process >=1.6 && <1.7
                   , directory >=1.3 && <1.4
 
-executable maxgen-demo
+executable hs2max-demo
   import:           shared
   hs-source-dirs:   app
   main-is:          Main.hs
-  build-depends:    maxgen
+  build-depends:    hs2max
                   , directory
                   , filepath
 
-executable maxgen-probe
+executable hs2max-probe
   import:           shared
   hs-source-dirs:   app
   main-is:          Probe.hs
-  build-depends:    maxgen
+  build-depends:    hs2max
                   , directory
                   , filepath
 
@@ -67,8 +67,8 @@ test-suite spec
   other-modules:    LiteSpec
                     SignalSpec
                     SimSpec
-  build-depends:    maxgen
-                  , maxgen-lite
+  build-depends:    hs2max
+                  , hs2max-lite
                   , hspec >=2.11 && <2.12
                   , QuickCheck >=2.14 && <2.19
                   , scientific >=0.3 && <0.4

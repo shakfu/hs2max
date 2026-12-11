@@ -6,8 +6,8 @@ const web = path.resolve(process.argv[2] || 'build/web');
 const html = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
 const src = html.slice(html.indexOf('const EXAMPLES = {'), html.indexOf('\n{\nconst $ ='));
 const { EXAMPLES, MAIN } = new Function(src + '; return { EXAMPLES, MAIN };')();
-const createMhs = require(path.join(web, 'mhs-maxgen.js'));
-const wasm = new WebAssembly.Module(fs.readFileSync(path.join(web, 'mhs-maxgen.wasm')));
+const createMhs = require(path.join(web, 'mhs-hs2max.js'));
+const wasm = new WebAssembly.Module(fs.readFileSync(path.join(web, 'mhs-hs2max.wasm')));
 const BAD = [
   'Cannot connect metro outlet 0 (Bang) to cycle~ inlet 0: it rejects Bang',
   'dac~ has no inlet 2 (it has 2)',

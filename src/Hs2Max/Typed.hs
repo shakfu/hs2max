@@ -9,7 +9,7 @@
 -- A box's type carries its Max name, the message kinds each inlet rejects,
 -- and the kind each outlet emits. '~>' checks a cord at compile time against
 -- those types; the rejections come from py2max's port model.
-module MaxGen.Typed
+module Hs2Max.Typed
   ( -- * Message kinds
     Msg (..)
   , KnownMsg (..)
@@ -69,9 +69,9 @@ import Data.String (IsString (..))
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.TypeLits
-import MaxGen.Layout (boxWidthFor)
-import MaxGen.Patch
-import MaxGen.Types
+import Hs2Max.Layout (boxWidthFor)
+import Hs2Max.Patch
+import Hs2Max.Types
 import Numeric (showFFloat)
 
 -- | Message kinds, after py2max's @porttypes@. 'MAny' means unknown.
@@ -259,7 +259,7 @@ instance IsString Atom where
   fromString = ASym . T.pack
 
 noArith :: Atom -> a
-noArith _ = error "MaxGen.Atom: arithmetic is not supported; Num exists for literals"
+noArith _ = error "Hs2Max.Atom: arithmetic is not supported; Num exists for literals"
 
 atomText :: Atom -> Text
 atomText = \case
@@ -273,7 +273,7 @@ atomText = \case
       -- #0 in arguments are meant for Max.
       escaped = T.concatMap (\c -> if c `elem` ("\\\",;" :: String) then T.pack ['\\', c] else T.singleton c) t
 
--- | An object box. Generated constructors in "MaxGen.Objects" call this.
+-- | An object box. Generated constructors in "Hs2Max.Objects" call this.
 obj ::
   forall name ins outs s.
   (KnownSymbol name, KnownNat (Length ins), KnownNat (Length outs)) =>
@@ -305,14 +305,14 @@ message t =
 comment :: Text -> Patch s ()
 comment t = () <$ addBox "comment" 1 0 (66, 22) (Just t) KM.empty
 
--- | An object maxgen has no type for, with stated port counts and no checks:
+-- | An object hs2max has no type for, with stated port counts and no checks:
 -- @raw \@2 \@1 "myext 1 2"@. The text is written as given, unescaped.
 raw ::
   forall nin nout s.
   (KnownNat nin, KnownNat nout) =>
   Text -> Patch s (Node s "raw" (Replicate nin '[]) (Replicate nout 'MAny))
 raw txt = case T.words txt of
-  [] -> error "MaxGen.raw: empty object text"
+  [] -> error "Hs2Max.raw: empty object text"
   (name : rest) -> Node <$> newObj name (natInt @nin) (natInt @nout) (replicate (natInt @nout) "") rest
 
 -- | Set box attributes such as @fontsize@ or @bgcolor@.

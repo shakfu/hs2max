@@ -1,8 +1,8 @@
 -- | Hand a built patch to the py2max CLI for layout, validation, SVG and
 -- .amxd output.
 --
--- The .maxpat file is the interface: maxgen writes it, py2max reads it.
-module MaxGen.Py2Max
+-- The .maxpat file is the interface: hs2max writes it, py2max reads it.
+module Hs2Max.Py2Max
   ( Py2Max (..)
   , Py2MaxError (..)
   , py2maxFromEnv
@@ -15,8 +15,8 @@ module MaxGen.Py2Max
 
 import Control.Exception (Exception, bracket, throwIO)
 import Data.Char (isSpace)
-import MaxGen.Patch (savePatch)
-import MaxGen.Types (MaxPat)
+import Hs2Max.Patch (savePatch)
+import Hs2Max.Types (MaxPat)
 import System.Directory (getTemporaryDirectory, removeFile)
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
@@ -33,10 +33,10 @@ data Py2MaxError = Py2MaxError {errArgs :: [String], errCode :: Int, errOutput :
 
 instance Exception Py2MaxError
 
--- | @MAXGEN_PY2MAX@, split on spaces outside quotes, else @py2max@ on the
+-- | @HS2MAX_PY2MAX@, split on spaces outside quotes, else @py2max@ on the
 -- PATH: @uv run --project "\/my dir\/py2max" py2max@.
 py2maxFromEnv :: IO Py2Max
-py2maxFromEnv = Py2Max . maybe ["py2max"] splitCommand <$> lookupEnv "MAXGEN_PY2MAX"
+py2maxFromEnv = Py2Max . maybe ["py2max"] splitCommand <$> lookupEnv "HS2MAX_PY2MAX"
 
 -- | Split on whitespace; single or double quotes group a word.
 splitCommand :: String -> [String]
@@ -93,6 +93,6 @@ withTempMaxpat :: MaxPat -> (FilePath -> IO a) -> IO a
 withTempMaxpat mp act = do
   dir <- getTemporaryDirectory
   bracket
-    (openTempFile dir "maxgen.maxpat")
+    (openTempFile dir "hs2max.maxpat")
     (\(p, _) -> removeFile p)
     (\(p, h) -> hClose h >> savePatch p mp >> act p)

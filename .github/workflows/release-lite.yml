@@ -1,4 +1,4 @@
-# Push a tag lite-vX.Y.Z to build maxgen-lite for each platform and publish
+# Push a tag lite-vX.Y.Z to build hs2max-lite for each platform and publish
 # the archives and SHA256SUMS as a GitHub release.
 name: release-lite
 
@@ -34,5 +34,5 @@ jobs:
           sha256sum -- *.tar.gz > SHA256SUMS
           cat SHA256SUMS
           gh release create "$TAG" ./*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --title "maxgen-lite ${TAG#lite-v}" \
-            --notes "maxgen-lite ${TAG#lite-v}: the MicroHs compiler with maxgen-lite embedded. Run \`maxgen-lite -r Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."
+            --title "hs2max-lite ${TAG#lite-v}" \
+            --notes "hs2max-lite ${TAG#lite-v}: the MicroHs compiler with hs2max-lite embedded. Run \`hs2max-lite -r Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."

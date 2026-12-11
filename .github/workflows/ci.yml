@@ -27,7 +27,7 @@ jobs:
       - run: cabal build all --enable-tests
       - run: cabal test all --test-show-details=direct
 
-  # maxgen-lite under MicroHs, built from the C in vendor/MicroHs.
+  # hs2max-lite under MicroHs, built from the C in vendor/MicroHs.
   microhs:
     runs-on: ubuntu-latest
     steps:

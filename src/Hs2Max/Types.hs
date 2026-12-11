@@ -1,8 +1,8 @@
 -- | The .maxpat data model and its JSON codec.
 --
--- Each record types the keys maxgen reads and keeps every other key in an
+-- Each record types the keys hs2max reads and keeps every other key in an
 -- 'Object', so a decoded file re-encodes to the same JSON value.
-module MaxGen.Types
+module Hs2Max.Types
   ( Rect (..)
   , BoxId (..)
   , Box (..)

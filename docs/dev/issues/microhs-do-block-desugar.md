@@ -55,7 +55,7 @@ also compiles about 125 base modules.
 
 ## Suggested fix
 
-The patch maxgen applies, `vendor/patches/microhs-do-block.patch`:
+The patch hs2max applies, `vendor/patches/microhs-do-block.patch`:
 
 1. Count the free occurrences of `i` directly, stopping at 2.
 2. Take one more than the largest `a<n>` among the variables of the body and
@@ -79,5 +79,5 @@ nested case. A name supply threaded through desugaring would remove it.
 
 ## Impact
 
-maxgen-lite users write a patch as one `do` block, one bind per box. A
+hs2max-lite users write a patch as one `do` block, one bind per box. A
 500-box patch takes 219 s to compile; with the patch, 22.9 s.

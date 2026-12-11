@@ -1,10 +1,10 @@
--- | Write the demo patch (MaxGen.Demo); py2max lays it out, validates it and
--- renders an SVG. Run it with MAXGEN_PY2MAX set (see the Makefile).
+-- | Write the demo patch (Hs2Max.Demo); py2max lays it out, validates it and
+-- renders an SVG. Run it with HS2MAX_PY2MAX set (see the Makefile).
 module Main (main) where
 
-import MaxGen (build)
-import MaxGen.Demo (synth)
-import MaxGen.Py2Max qualified as Py
+import Hs2Max (build)
+import Hs2Max.Demo (synth)
+import Hs2Max.Py2Max qualified as Py
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>))
 

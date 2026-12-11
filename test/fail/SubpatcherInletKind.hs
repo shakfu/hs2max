@@ -1,8 +1,8 @@
 -- expect: Cannot connect flonum outlet 0 (MFloat) to fx inlet 0: it rejects MFloat
 module Case where
 
-import MaxGen
-import MaxGen.Objects qualified as O
+import Hs2Max
+import Hs2Max.Objects qualified as O
 
 bad :: MaxPat
 bad = build $ do

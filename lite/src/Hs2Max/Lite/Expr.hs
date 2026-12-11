@@ -1,7 +1,7 @@
--- | The signal expression compiler shared by "MaxGen.Signal" and
--- "MaxGen.Lite.Signal": terms, graph sharing, gen~ code and MSP box plans.
+-- | The signal expression compiler shared by "Hs2Max.Signal" and
+-- "Hs2Max.Lite.Signal": terms, graph sharing, gen~ code and MSP box plans.
 -- Base only, so MicroHs compiles it.
-module MaxGen.Lite.Expr
+module Hs2Max.Lite.Expr
   ( -- * Terms
     Op (..)
   , Term (Const, Input)
@@ -251,7 +251,7 @@ compile roots = Graph (reverse (csOrder st)) (reverse (csLoops st)) outs
     go env t = case t of
       Const c -> intern (GConst c)
       Input i -> intern (GInput i)
-      Hist n -> intern (GHist (fromMaybe (error ("MaxGen.Lite.Expr.compile: unbound loop " ++ show n)) (lookup n env)))
+      Hist n -> intern (GHist (fromMaybe (error ("Hs2Max.Lite.Expr.compile: unbound loop " ++ show n)) (lookup n env)))
       App _ op ts -> once env t (mapM (go env) ts >>= intern . GApp op)
       Rec _ n d body -> once env t $ do
         h <- getsC csNextLoop
@@ -343,7 +343,7 @@ biquadLoop ts@[x, a0, a1, a2, b1, b2] = mkRec n 1 (sub' (sub' (add (add (mul a0 
     sub' a b = app Sub [a, b]
     mul a b = app Mul [a, b]
     dly d u = app (Delay d) [u]
-biquadLoop ts = error ("MaxGen.Lite.Expr.biquadLoop: bad arity " ++ show (length ts))
+biquadLoop ts = error ("Hs2Max.Lite.Expr.biquadLoop: bad arity " ++ show (length ts))
 
 -- | @slide~@ as a History loop: @y + d / max(switch(gt(d, 0), up, down), 1)@.
 -- It selects one slide value; summing a term per branch let a NaN in the
@@ -354,7 +354,7 @@ slideLoop ts@[x, up, down] = mkRec n 1 (app Add [y, app Div [d, app Max [app Swi
     n = freshLoop ts
     y = Hist n
     d = app Sub [x, y]
-slideLoop ts = error ("MaxGen.Lite.Expr.slideLoop: bad arity " ++ show (length ts))
+slideLoop ts = error ("Hs2Max.Lite.Expr.slideLoop: bad arity " ++ show (length ts))
 
 -- | A loop id that neither shadows a loop variable the terms read nor
 -- collides with a loop inside them.
@@ -375,9 +375,9 @@ genCode nIn (Graph nodes loops outs) =
   where
     used = [k | (_, GInput k) <- nodes]
     table = fromListI nodes
-    node i = fromMaybe (error ("MaxGen.Lite.Expr.genCode: no node " ++ show i)) (lookupI i table)
+    node i = fromMaybe (error ("Hs2Max.Lite.Expr.genCode: no node " ++ show i)) (lookupI i table)
     loopTable = fromListI [(lvId lv, lv) | lv <- loops]
-    loopOf h = fromMaybe (error ("MaxGen.Lite.Expr.genCode: no loop " ++ show h)) (lookupI h loopTable)
+    loopOf h = fromMaybe (error ("Hs2Max.Lite.Expr.genCode: no loop " ++ show h)) (lookupI h loopTable)
     -- a one-sample loop is a History; a longer one a Delay read before write
     loopDecl (LoopVar h 1 _) = "History h" ++ show h ++ ";"
     loopDecl (LoopVar h d _) = "Delay h" ++ show h ++ "(" ++ show (d + 1) ++ ");"
@@ -403,7 +403,7 @@ genCode nIn (Graph nodes loops outs) =
         (Div, [a, b]) -> a ++ " / " ++ b
         (Noise _, []) -> "noise()"
         (_, as) -> genName op ++ "(" ++ intercalate ", " as ++ ")"
-      _ -> error ("MaxGen.Lite.Expr.genCode: not an op: " ++ show g)
+      _ -> error ("Hs2Max.Lite.Expr.genCode: not an op: " ++ show g)
 
 genName :: Op -> String
 genName op = case op of
@@ -421,7 +421,7 @@ genName op = case op of
   Equal -> "eq"
   Neq -> "neq"
   Switch -> "switch"
-  _ -> error ("MaxGen.Lite.Expr.genName: no gen function for " ++ show op)
+  _ -> error ("Hs2Max.Lite.Expr.genName: no gen function for " ++ show op)
 
 -- | Max saves codebox text with CRLF line ends.
 crlf :: String -> String
@@ -463,7 +463,7 @@ mspBody ops nIn (Graph nodes _ outs) = do
     go inlets acc ((i, g) : rest) = case g of
       GInput k -> go inlets (insertI i (inlets !! (k - 1)) acc) rest
       GConst _ -> go inlets acc rest
-      GHist _ -> error "MaxGen.Lite.Expr.mspBody: loop in an MSP graph"
+      GHist _ -> error "Hs2Max.Lite.Expr.mspBody: loop in an MSP graph"
       GApp op args -> do
         let (name, as, wires) = mspPlan op [(j, constOf j) | j <- args]
         b <- opBox ops name as
@@ -473,7 +473,7 @@ mspBody ops nIn (Graph nodes _ outs) = do
         go inlets acc' rest
 
 at :: HMap Int b -> Int -> b
-at m j = fromMaybe (error ("MaxGen.Lite.Expr: node " ++ show j ++ " has no box")) (lookupI j m)
+at m j = fromMaybe (error ("Hs2Max.Lite.Expr: node " ++ show j ++ " has no box")) (lookupI j m)
 
 -- | Sources for nodes, adding a @sig~@ box for each constant among them.
 constSources :: Monad m => MspOps m b -> (Int -> Maybe Double) -> HMap Int b -> [Int] -> m (HMap Int b)
@@ -484,7 +484,7 @@ constSources ops constOf acc0 = foldr step (pure acc0)
       case (lookupI j acc, constOf j) of
         (Just _, _) -> pure acc
         (Nothing, Just c) -> (\b -> insertI j b acc) <$> opBox ops "sig~" [c]
-        (Nothing, Nothing) -> error "MaxGen.Lite.Expr.mspBody: node used before it was built"
+        (Nothing, Nothing) -> error "Hs2Max.Lite.Expr.mspBody: node used before it was built"
 
 -- | Object name, arguments, and which node feeds which inlet. A constant
 -- operand becomes an argument where the object takes one.
@@ -504,7 +504,7 @@ mspPlan op args = case (op, args) of
     | op `elem` [Add, Mul, Min, Max, Equal, Neq] -> (binName, [c], [(b, 0)])
     | otherwise -> (revName, [c], [(b, 0)])
   (_, [(a, _), (b, _)]) -> (binName, [], [(a, 0), (b, 1)])
-  _ -> error ("MaxGen.Lite.Expr.mspPlan: bad arity for " ++ show op)
+  _ -> error ("Hs2Max.Lite.Expr.mspPlan: bad arity for " ++ show op)
   where
     oscName = if op == Cycle then "cycle~" else "phasor~"
     unaryName = case op of
@@ -514,7 +514,7 @@ mspPlan op args = case (op, args) of
       Mtof -> "mtof~"
       Abs -> "abs~"
       Sqrt -> "sqrt~"
-      _ -> error ("MaxGen.Lite.Expr.mspPlan: not unary: " ++ show op)
+      _ -> error ("Hs2Max.Lite.Expr.mspPlan: not unary: " ++ show op)
     binName = case op of
       Add -> "+~"
       Sub -> "-~"
@@ -526,7 +526,7 @@ mspPlan op args = case (op, args) of
       Lt -> "<~"
       Equal -> "==~"
       Neq -> "!=~"
-      _ -> error ("MaxGen.Lite.Expr.mspPlan: not binary: " ++ show op)
+      _ -> error ("Hs2Max.Lite.Expr.mspPlan: not binary: " ++ show op)
     -- constant on the left: c - x, c / x, c > x as x < c
     revName = case op of
       Sub -> "!-~"

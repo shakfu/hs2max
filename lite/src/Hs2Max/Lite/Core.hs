@@ -1,8 +1,8 @@
 {-# LANGUAGE RankNTypes #-}
 
--- | Boxes, cords and the patch monad of "MaxGen.Lite", plus the internals
--- its other modules build on. Import "MaxGen.Lite" instead.
-module MaxGen.Lite.Core
+-- | Boxes, cords and the patch monad of "Hs2Max.Lite", plus the internals
+-- its other modules build on. Import "Hs2Max.Lite" instead.
+module Hs2Max.Lite.Core
   ( -- * Ports
     Msg (..)
   , Spec (..)
@@ -57,7 +57,7 @@ module MaxGen.Lite.Core
 
 import Data.List (foldl', groupBy, sortOn)
 import Data.String (IsString (..))
-import MaxGen.Lite.Json
+import Hs2Max.Lite.Json
 import Numeric (showFFloat)
 
 -- | Message kinds, after py2max's @porttypes@. 'MAny' means unknown.
@@ -131,7 +131,7 @@ connect :: (Node s, Int) -> (Node s, Int) -> Patch s ()
 connect (Node sid ss, si) (Node did ds, di) =
   maybe (addLine (sid, si) (did, di)) addError (cordError ss si ds di)
 
--- | Why a cord is invalid, worded as maxgen's type errors.
+-- | Why a cord is invalid, worded as hs2max's type errors.
 cordError :: Spec -> Int -> Spec -> Int -> Maybe String
 cordError (Spec sn _ outs) si (Spec dn ins _) di
   | si < 0 || si >= length outs = Just (sn ++ " has no outlet " ++ show si ++ " (it has " ++ show (length outs) ++ ")")
@@ -251,7 +251,7 @@ instance IsString Atom where
   fromString = ASym
 
 noArith :: a
-noArith = error "MaxGen.Lite.Atom: arithmetic is not supported; Num exists for literals"
+noArith = error "Hs2Max.Lite.Atom: arithmetic is not supported; Num exists for literals"
 
 atomText :: Atom -> String
 atomText (AInt n) = show n
@@ -267,7 +267,7 @@ atomText (ASym t)
 -- | A box attribute, such as @("fontsize", 14)@.
 type Attr = (String, Json)
 
--- | An object box. Generated constructors in "MaxGen.Lite.Objects" call this.
+-- | An object box. Generated constructors in "Hs2Max.Lite.Objects" call this.
 obj :: String -> [[Msg]] -> [Msg] -> [String] -> [Atom] -> Patch s (Node s)
 obj name ins outs otype args = newObj (Spec name ins outs) otype (map atomText args)
 
@@ -428,7 +428,7 @@ variadic _ _ mk = mk
 -- * Layout, after py2max
 
 -- | Advance widths in 1/1000 em from the Helvetica AFM (Arial matches it).
--- Unlisted characters count as 556. Copied from "MaxGen.Layout".
+-- Unlisted characters count as 556. Copied from "Hs2Max.Layout".
 glyphWidths :: [(Char, Int)]
 glyphWidths =
   zip ['a' .. 'z'] [556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500]

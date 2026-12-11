@@ -1,7 +1,7 @@
 -- expect: Expected: Sig NoLoop Signal
 module Case where
 
-import MaxGen
+import Hs2Max
 
 bad :: MaxPat
 bad = build $ do

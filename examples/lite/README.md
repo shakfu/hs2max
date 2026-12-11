@@ -1,14 +1,14 @@
-# maxgen-lite examples
+# hs2max-lite examples
 
 Each file is a whole program that writes `<Name>.maxpat` to the current directory. Run one with the [release binary](../../lite/README.md#install):
 
 ```text
-maxgen-lite -r Pluck.hs
+hs2max-lite -r Pluck.hs
 make examples-lite                          # all of them, into build/out/examples-lite
-make examples-lite LITE=path/to/maxgen-lite # the same, with a release binary
+make examples-lite LITE=path/to/hs2max-lite # the same, with a release binary
 ```
 
-`make examples-lite` uses `build/dist/maxgen-lite`, built by `make dist-lite` when its sources change.
+`make examples-lite` uses `build/dist/hs2max-lite`, built by `make dist-lite` when its sources change.
 
 | File | Shows |
 |-|-|

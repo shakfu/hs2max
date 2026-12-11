@@ -1,8 +1,8 @@
 -- | Must not compile: a subpatcher exports a box of the outer patcher.
 module Main (main) where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
 
 bad :: Patch s ()
 bad = do

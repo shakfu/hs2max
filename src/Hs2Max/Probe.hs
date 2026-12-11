@@ -1,7 +1,7 @@
 {-# LANGUAGE RankNTypes #-}
 
 -- | A patch that records what Max computes for a fixed set of expressions,
--- and a check of that recording against "MaxGen.Sim".
+-- and a check of that recording against "Hs2Max.Sim".
 --
 -- 'probePatch' builds a patch that records every probe into a multichannel
 -- @buffer~@ and writes it to a float WAV. Each channel's expectation is
@@ -19,7 +19,7 @@
 -- Channel 1 records the impulse; the checker aligns on it. A fourth output
 -- rises at sample 8192 and triggers the WAV write, so a slow audio device
 -- start cannot write the buffer before it holds the stimulus.
-module MaxGen.Probe
+module Hs2Max.Probe
   ( Probe (..)
   , Body (..)
   , Expect (..)
@@ -41,15 +41,15 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Word (Word32, Word64)
 import GHC.Float (castWord32ToFloat, castWord64ToDouble)
-import MaxGen.Layout (boxWidthFor)
-import MaxGen.Objects qualified as O
-import MaxGen.Patch (addBox, addLine, modifyBox)
-import MaxGen.Signal (Loop (..), Sig, feedback, feedbackN, gen, msp, rawGen)
-import MaxGen.Signal qualified as S
-import MaxGen.Sim (runGen, runMSP)
-import MaxGen.Types
-import MaxGen.Typed
-import MaxGen.Variadic (Trig (..), trigger)
+import Hs2Max.Layout (boxWidthFor)
+import Hs2Max.Objects qualified as O
+import Hs2Max.Patch (addBox, addLine, modifyBox)
+import Hs2Max.Signal (Loop (..), Sig, feedback, feedbackN, gen, msp, rawGen)
+import Hs2Max.Signal qualified as S
+import Hs2Max.Sim (runGen, runMSP)
+import Hs2Max.Types
+import Hs2Max.Typed
+import Hs2Max.Variadic (Trig (..), trigger)
 import Data.Aeson (Value (String), (.=))
 import Data.Aeson qualified as A
 import Data.Aeson.KeyMap qualified as KM
@@ -118,7 +118,7 @@ mirrorOutlets b = case KM.lookup "patcher" (boxAttrs b) of
         xs = M.fromList (zip outlets (reverse [rx (boxRect o) | o <- patBoxes inner, boxMaxclass o == "outlet"]))
         move o = maybe o (\x -> o {boxRect = (boxRect o) {rx = x}}) (M.lookup (boxId o) xs)
      in b {boxAttrs = KM.insert "patcher" (A.toJSON inner {patBoxes = map move (patBoxes inner)}) (boxAttrs b)}
-  _ -> error "MaxGen.Probe.mirrorOutlets: not a subpatcher"
+  _ -> error "Hs2Max.Probe.mirrorOutlets: not a subpatcher"
 
 
 -- | Recorded channels after the impulse: name, question, expected samples.
@@ -145,10 +145,10 @@ channels =
     boxes p = patBoxes (unMaxPat (build p))
     one = \case
       [xs] -> xs
-      r -> error ("MaxGen.Probe: expected one output, got " <> show (length r))
+      r -> error ("Hs2Max.Probe: expected one output, got " <> show (length r))
     only name = \case
       [Right xss] -> xss
-      r -> error ("MaxGen.Probe: " <> name <> ": " <> show (fmap (fmap length) r))
+      r -> error ("Hs2Max.Probe: " <> name <> ": " <> show (fmap (fmap length) r))
     viaGen :: (Ins 'Loop -> HL (Sig 'Loop) outs) -> [[Double]]
     viaGen f =
       only "gen" [runGen probeLength ins c | b <- boxes (() <$ gen3 f), Just (String c) <- [KM.lookup "code" (boxAttrs b)]]

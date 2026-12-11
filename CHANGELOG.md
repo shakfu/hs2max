@@ -6,11 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
-- `maxgen-lite` (`lite/`, [guide](lite/README.md)): a second package that keeps each box's ports in a value. It needs only `base` and `RankNTypes`, so MicroHs compiles it; `mcabal install` installs it. MicroHs has no `DataKinds` or type families, so `build` reports bad cords, with maxgen's messages. Using a box from another patcher is still a compile error. It covers objects, subpatchers, variadic objects and signal expressions (`gen`, `msp`), but not the simulator or probes.
+- `hs2max-lite` (`lite/`, [guide](lite/README.md)): a second package that keeps each box's ports in a value. It needs only `base` and `RankNTypes`, so MicroHs compiles it; `mcabal install` installs it. MicroHs has no `DataKinds` or type families, so `build` reports bad cords, with hs2max's messages. Using a box from another patcher is still a compile error. It covers objects, subpatchers, variadic objects and signal expressions (`gen`, `msp`), but not the simulator or probes.
 
-- Browser playground (`lite/web`, `make web`): MicroHs compiled to WebAssembly with maxgen-lite embedded. The page compiles and runs a patch in about 1 s, draws it, and saves or copies the `.maxpat`. A fresh compiler instance runs each build instead of driving the MicroHs REPL, so no state carries between builds.
+- Browser playground (`lite/web`, `make web`): MicroHs compiled to WebAssembly with hs2max-lite embedded. The page compiles and runs a patch in about 1 s, draws it, and saves or copies the `.maxpat`. A fresh compiler instance runs each build instead of driving the MicroHs REPL, so no state carries between builds.
 
-- The signal compiler moved to `MaxGen.Lite.Expr`, in `maxgen-lite`, so both packages share it. It uses its own hash-keyed tree instead of `Data.Map`, which MicroHs's `base` lacks.
+- The signal compiler moved to `Hs2Max.Lite.Expr`, in `hs2max-lite`, so both packages share it. It uses its own hash-keyed tree instead of `Data.Map`, which MicroHs's `base` lacks.
 
 - `cabal.project` lists both packages; `make test` and CI run `cabal test all`.
 
@@ -22,9 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
   `biquad` coefficients are numbers, not signals. Measured in Max, `biquad~` reads a signal coefficient once per vector. With `smooth 1`, the default, it ramps to the new value across the vector; with `smooth 0` it holds it. Neither matches gen, which would read it every sample.
 
-- `examples/lite`: five maxgen-lite programs: Karplus-Strong strings, a sample-and-hold, a noise gate in MSP, a MIDI drum sequencer, and an additive organ built from a list. `make test` compiles each with GHC. `make examples-lite` builds each with the `maxgen-lite` binary, or the one named by `LITE=`; CI runs it with each release binary.
+- `examples/lite`: five hs2max-lite programs: Karplus-Strong strings, a sample-and-hold, a noise gate in MSP, a MIDI drum sequencer, and an additive organ built from a list. `make test` compiles each with GHC. `make examples-lite` builds each with the `hs2max-lite` binary, or the one named by `LITE=`; CI runs it with each release binary.
 
-- `make dist-lite` builds `build/dist/maxgen-lite`: the MicroHs compiler with maxgen-lite embedded, 1.9 MiB, which runs `maxgen-lite -r Patch.hs` with no C compiler. It sets a 10M-cell heap instead of MicroHs's 50M (peak RSS 181 MiB instead of 796 MiB; measurements in `docs/dev/native-lite-heap.md`). `lite/dist/LiteMain.hs` passes `-q`, since an embedded binary otherwise warns about a missing `mhs.conf` on stdout on every run. `scripts/dist_lite_report.py` fails the build if a patch prints anything, or if a type error does not print and exit 1. CI builds a static `linux-x86_64` and `linux-arm64` binary and a universal macOS one on every push; a `lite-v*` tag publishes them as release archives with `SHA256SUMS`. A universal macOS binary avoids an Intel runner. The macOS binary is not signed.
+- `make dist-lite` builds `build/dist/hs2max-lite`: the MicroHs compiler with hs2max-lite embedded, 1.9 MiB, which runs `hs2max-lite -r Patch.hs` with no C compiler. It sets a 10M-cell heap instead of MicroHs's 50M (peak RSS 181 MiB instead of 796 MiB; measurements in `docs/dev/native-lite-heap.md`). `lite/dist/LiteMain.hs` passes `-q`, since an embedded binary otherwise warns about a missing `mhs.conf` on stdout on every run. `scripts/dist_lite_report.py` fails the build if a patch prints anything, or if a type error does not print and exit 1. CI builds a static `linux-x86_64` and `linux-arm64` binary and a universal macOS one on every push; a `lite-v*` tag publishes them as release archives with `SHA256SUMS`. A universal macOS binary avoids an Intel runner. The macOS binary is not signed.
 
 - Comparisons `gt`, `lt`, `eq` (1 or 0) and `switch c a b` (`a` where `c` is not 0, else `b`), in both packages. gen writes `gt`, `lt`, `eq` and `switch`. MSP writes `>~`, `<~` and `==~`, flipping `>~` and `<~` when the constant is on the left. It runs `switch` as `selector~ 2` with control `2 - (c != 0)`; the `!=~ 0` is dropped when `c` is a comparison. MSP has no conditional operator, and arithmetic selection (`b + c * (a - b)`) would let a NaN or infinity in the branch not taken reach the output. The signal function is `switch`, not `select`, because `select` is already the Max object. Six probes check them in Max.
 
@@ -42,9 +42,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Changed
 
+- Renamed maxgen to hs2max, after py2max, which it builds on and writes the same JSON as. "gen" also read as Max's Gen. The packages are `hs2max` and `hs2max-lite`, the modules `Hs2Max.*` and `Hs2Max.Lite.*`, the binary `hs2max-lite`, and the py2max variable `HS2MAX_PY2MAX`. Released sections below keep the old names.
+
 - The probe patch writes its WAV 8192 samples after DSP starts, triggered by `edge~` from the stimulus, not 1.5 s after loadbang. With a slow audio device start, the timer wrote the buffer before it held the stimulus.
 
-- Subpatcher and `msp` ports are numbered left to right in declaration order. Max numbers ports by x, and maxgen placed `inlet` and `outlet` boxes on the 4-column body grid. A port past a grid wrap landed left of the earlier ones, so Max swapped them. py2max layout keeps the x order it is given, so it kept the swap. Ports now sit in their own rows above and below the body. `runMSP` numbers ports by x, as Max does; numbering them by creation order hid the bug.
+- Subpatcher and `msp` ports are numbered left to right in declaration order. Max numbers ports by x, and hs2max placed `inlet` and `outlet` boxes on the 4-column body grid. A port past a grid wrap landed left of the earlier ones, so Max swapped them. py2max layout keeps the x order it is given, so it kept the swap. Ports now sit in their own rows above and below the body. `runMSP` numbers ports by x, as Max does; numbering them by creation order hid the bug.
 
 - A subpatcher inlet declared `'Bang`, `'MInt`, `'MFloat` or `'MList` rejects every other kind. It took any non-signal kind before, while the inner body was checked as if it received only the declared one. `'Signal` inlets still take numbers.
 
@@ -52,7 +54,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - `line~` and `curve~` outlet 1 is typed `Bang`, not `Signal`: it bangs when the ramp ends. py2max classified it as a signal. `make gen` and `Py.validate` need py2max 0.7.1 or later; earlier `validate` rejects `line~` outlet 1 into `counter`.
 
-- The vendored MicroHs carries `vendor/patches/microhs-do-block.patch`, and `scripts/vendor.sh` applies it and regenerates `generated/mhs.c`. A `do` block of n binds compiled in O(n^3), in desugaring: `eLet` counted uses with a `freeVars` that is quadratic in lambda depth, and `substExp` searched for a fresh name from `a0` on each rename. A 500-box maxgen-lite block compiles in 22.9 s instead of 219 s; it is still O(n^2), so blocks of about 100 boxes stay the advice ([docs/dev/native-lite-heap.md](docs/dev/native-lite-heap.md)). A patch over waiting for upstream, because every maxgen-lite patch is a `do` block. `make` rebuilds `mhs` when `generated/mhs.c` changes.
+- The vendored MicroHs carries `vendor/patches/microhs-do-block.patch`, and `scripts/vendor.sh` applies it and regenerates `generated/mhs.c`. A `do` block of n binds compiled in O(n^3), in desugaring: `eLet` counted uses with a `freeVars` that is quadratic in lambda depth, and `substExp` searched for a fresh name from `a0` on each rename. A 500-box hs2max-lite block compiles in 22.9 s instead of 219 s; it is still O(n^2), so blocks of about 100 boxes stay the advice ([docs/dev/native-lite-heap.md](docs/dev/native-lite-heap.md)). A patch over waiting for upstream, because every hs2max-lite patch is a `do` block. `make` rebuilds `mhs` when `generated/mhs.c` changes.
 
 - `x + 0`, `x - 0`, `x * 1` and `x / 1` fold to `x`; each was a box. Where `x` is `-0`, `x + 0` was `+0`. `x * 0` is kept: it is NaN where `x` is infinite or NaN.
 
@@ -68,13 +70,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Constant folding no longer produces `Infinity` or `NaN` (e.g. `S.mtof 20000`). Neither backend can write them as a number; the operation is now emitted unfolded.
 
-- `MAXGEN_PY2MAX` and the probe's WAV path may contain spaces. `MAXGEN_PY2MAX` is split on spaces outside single or double quotes.
+- `HS2MAX_PY2MAX` and the probe's WAV path may contain spaces. `HS2MAX_PY2MAX` is split on spaces outside single or double quotes.
 
 - The gen expansion of `slide` selects one slide value, `y + d / max(switch(gt(d, 0), up, down), 1)`. It added a term per branch, `max(d, 0) / up + min(d, 0) / down`. A NaN in the slide value not taken then gave `0 / NaN`, so the output was NaN where `slide~` is finite. It made the random backend tests fail intermittently; seed 683266256 fails at test 1383 with `--qc-max-success=2000`.
 
 - `readWav` returns `Left` for a truncated `fmt` chunk or zero channels instead of throwing.
 
-- A signal value reused in an expression is compiled once. `compile`, `lowerGen`, `recTerm` and `hasLoop` walked the expanded tree, so 64 levels of `v + v` took 2^64 steps, and `lowerGen` copied each use. Each `App` and `Rec` now carries a 64-bit structural hash, built from its children's in O(1), and passes memoize by it. Graph nodes are still merged by exact comparison. A hash collision between two different subterms would merge them; for n subterms the chance is about n^2 / 2^65. Observable sharing (`StableName`) was the alternative, but MicroHs has none. `Term` is now abstract except `Const` and `Input`; `lowerGen` takes all outputs, so they share one lowered graph. In maxgen-lite, an error in a reused value is reported once instead of once per use.
+- A signal value reused in an expression is compiled once. `compile`, `lowerGen`, `recTerm` and `hasLoop` walked the expanded tree, so 64 levels of `v + v` took 2^64 steps, and `lowerGen` copied each use. Each `App` and `Rec` now carries a 64-bit structural hash, built from its children's in O(1), and passes memoize by it. Graph nodes are still merged by exact comparison. A hash collision between two different subterms would merge them; for n subterms the chance is about n^2 / 2^65. Observable sharing (`StableName`) was the alternative, but MicroHs has none. `Term` is now abstract except `Const` and `Input`; `lowerGen` takes all outputs, so they share one lowered graph. In hs2max-lite, an error in a reused value is reported once instead of once per use.
 
   Graph building, gen code and MSP wiring look nodes up in hash-keyed trees instead of association lists. Cord `order` is counted by one sort instead of a scan per cord, in both packages. Each was O(n^2). In `cabal repl`, 2000 and 4000 terms build in 0.74 s and 1.55 s with `gen`, and in 2.4 s and 4.5 s with `msp`, which took 22 s and 95 s. The output is unchanged.
 

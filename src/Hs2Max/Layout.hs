@@ -1,5 +1,5 @@
 -- | Box sizing and placement.
-module MaxGen.Layout
+module Hs2Max.Layout
   ( textWidth
   , boxWidthFor
   , gridPos

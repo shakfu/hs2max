@@ -1,13 +1,13 @@
 -- | Signal expressions compiled to gen~ code or MSP boxes, as in
--- "MaxGen.Signal", without type-level loop tracking.
+-- "Hs2Max.Signal", without type-level loop tracking.
 --
 -- > voice f = S.tanh ((S.cycle f + S.cycle (f * 1.005)) * 0.4)
 --
 -- Equal expressions are one signal: a reused expression becomes one box.
 -- @noise "a"@ and @noise "b"@ are two generators; two uses of @noise "a"@
 -- are one. A loop in 'msp', @feedbackN 0@, a negative 'delay' and 'signum'
--- are reported by 'MaxGen.Lite.build'.
-module MaxGen.Lite.Signal
+-- are reported by 'Hs2Max.Lite.build'.
+module Hs2Max.Lite.Signal
   ( Sig
   , cycle
   , phasor
@@ -33,10 +33,10 @@ module MaxGen.Lite.Signal
   ) where
 
 import Data.List (nub, union)
-import MaxGen.Lite.Core
-import MaxGen.Lite.Expr
-import MaxGen.Lite.Json (Json (..))
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite.Core
+import Hs2Max.Lite.Expr
+import Hs2Max.Lite.Json (Json (..))
+import qualified Hs2Max.Lite.Objects as O
 import Prelude hiding (cycle, max, min, sqrt, tanh)
 import qualified Prelude as P
 
@@ -191,4 +191,4 @@ mspBox name args =
     (nIn, nOut) = case (mspPorts name args, [s | s <- O.specs, specName s == name]) of
       (Just ports, _) -> ports
       (_, s : _) -> (length (specIns s), length (specOuts s))
-      _ -> error ("MaxGen.Lite.Signal: no object " ++ name)
+      _ -> error ("Hs2Max.Lite.Signal: no object " ++ name)

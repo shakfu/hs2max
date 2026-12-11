@@ -1,10 +1,10 @@
 -- | The demo patch (@make demo@, README "Signal expressions"). The test suite
 -- checks the README against this module.
-module MaxGen.Demo (voice, smooth, synth) where
+module Hs2Max.Demo (voice, smooth, synth) where
 
-import MaxGen
-import MaxGen.Objects qualified as O
-import MaxGen.Signal qualified as S
+import Hs2Max
+import Hs2Max.Objects qualified as O
+import Hs2Max.Signal qualified as S
 
 -- Two detuned oscillators, soft-clipped. Usable in either backend.
 voice :: SigS l -> SigS l

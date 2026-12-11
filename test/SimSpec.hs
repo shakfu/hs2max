@@ -6,10 +6,10 @@ import Data.Aeson.KeyMap qualified as KM
 import Data.ByteString qualified as B
 import Data.Text (Text)
 import Data.Text qualified as T
-import MaxGen
-import MaxGen.Signal qualified as S
-import MaxGen.Probe
-import MaxGen.Sim
+import Hs2Max
+import Hs2Max.Signal qualified as S
+import Hs2Max.Probe
+import Hs2Max.Sim
 import System.Directory (doesFileExist)
 import Test.Hspec
 import Test.QuickCheck

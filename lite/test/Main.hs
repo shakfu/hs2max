@@ -1,14 +1,14 @@
 {-# LANGUAGE OverloadedStrings, RankNTypes #-}
 
--- | maxgen-lite tests. Only base, so GHC and MicroHs both run them.
+-- | hs2max-lite tests. Only base, so GHC and MicroHs both run them.
 module Main (main) where
 
 import Data.IORef
 import Data.List (isInfixOf)
-import MaxGen.Lite
-import MaxGen.Lite.Json
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import Hs2Max.Lite.Json
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 import System.Exit (exitFailure)
 
 errorsOf :: (forall s. Patch s ()) -> [String]

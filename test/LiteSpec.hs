@@ -1,4 +1,4 @@
--- | maxgen-lite against the typed library: same port model, same JSON.
+-- | hs2max-lite against the typed library: same port model, same JSON.
 module LiteSpec (spec) where
 
 import Data.Aeson (Value, eitherDecode, toJSON)
@@ -6,14 +6,14 @@ import Control.Monad (forM_)
 import Data.List (isInfixOf, isPrefixOf)
 import Data.ByteString.Lazy.Char8 qualified as BL
 import Data.Text qualified as T
-import MaxGen
-import MaxGen.Demo qualified as Demo
-import MaxGen.Lite qualified as L
-import MaxGen.Lite.Json qualified as LJ
-import MaxGen.Lite.Objects qualified as LO
-import MaxGen.Lite.Signal qualified as LS
-import MaxGen.Objects qualified as O
-import MaxGen.Signal qualified as S
+import Hs2Max
+import Hs2Max.Demo qualified as Demo
+import Hs2Max.Lite qualified as L
+import Hs2Max.Lite.Json qualified as LJ
+import Hs2Max.Lite.Objects qualified as LO
+import Hs2Max.Lite.Signal qualified as LS
+import Hs2Max.Objects qualified as O
+import Hs2Max.Signal qualified as S
 import Data.List (sort)
 import System.Directory (createDirectoryIfMissing, listDirectory)
 import System.Exit (ExitCode (..))
@@ -60,7 +60,7 @@ liteSynth = do
   t L.~> p
   L.props osc [("fontsize", 14)]
 
--- | MaxGen.Demo.synth, in lite.
+-- | Hs2Max.Demo.synth, in lite.
 liteDemo :: L.Patch s ()
 liteDemo = do
   pitch <- LO.toggle [] L.>- LO.metro [250] L.>- LO.random [12] L.>- LO.plus [60] L.>- LO.mtof []
@@ -121,7 +121,7 @@ asLiteModule src = unlines (pragmas <> header <> body <> mainDef)
     (pragmas, body) = span ("{-#" `isPrefixOf`) (lines src)
     header
       | any ("import " `isPrefixOf`) body = []
-      | otherwise = ["import MaxGen.Lite", "import qualified MaxGen.Lite.Objects as O", "import qualified MaxGen.Lite.Signal as S"]
+      | otherwise = ["import Hs2Max.Lite", "import qualified Hs2Max.Lite.Objects as O", "import qualified Hs2Max.Lite.Signal as S"]
     mainDef = if any ("main ::" `isPrefixOf`) body then [] else ["main :: IO ()", "main = pure ()"]
 
 spec :: Spec

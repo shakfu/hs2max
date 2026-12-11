@@ -1,8 +1,8 @@
 -- expect: dac~ has no inlet 2 (it has 2)
 module Case where
 
-import MaxGen
-import MaxGen.Objects qualified as O
+import Hs2Max
+import Hs2Max.Objects qualified as O
 
 bad :: MaxPat
 bad = build $ do

@@ -9,11 +9,11 @@ import Data.Map.Strict qualified as M
 import Data.Scientific (toRealFloat)
 import Data.Text (Text)
 import Data.Text qualified as T
-import MaxGen
-import MaxGen.Layout (boxWidthFor)
-import MaxGen.Objects qualified as O
-import MaxGen.Py2Max qualified as Py
-import MaxGen.Signal qualified as S
+import Hs2Max
+import Hs2Max.Layout (boxWidthFor)
+import Hs2Max.Objects qualified as O
+import Hs2Max.Py2Max qualified as Py
+import Hs2Max.Signal qualified as S
 import SignalSpec qualified
 import SimSpec qualified
 import LiteSpec qualified
@@ -207,25 +207,25 @@ main = do
           fmap asDoubles viaModel `shouldBe` fmap asDoubles original
 
     describe "py2max bridge" $ do
-      it "splits MAXGEN_PY2MAX on spaces outside quotes" $
+      it "splits HS2MAX_PY2MAX on spaces outside quotes" $
         Py.splitCommand "  uv run --project \"/a b/py2max\" 'x y'z  "
           `shouldBe` ["uv", "run", "--project", "/a b/py2max", "x yz"]
-      py <- runIO (fmap (Py.Py2Max . Py.splitCommand) <$> lookupEnv "MAXGEN_PY2MAX")
-      let needPy act = maybe (pendingWith "set MAXGEN_PY2MAX (make test does)") act py
+      py <- runIO (fmap (Py.Py2Max . Py.splitCommand) <$> lookupEnv "HS2MAX_PY2MAX")
+      let needPy act = maybe (pendingWith "set HS2MAX_PY2MAX (make test does)") act py
       it "lays out, validates and renders a typed patch" $ needPy $ \p -> do
         let tmp = outDir
         createDirectoryIfMissing True tmp
-        let pat = tmp </> "maxgen-spec.maxpat"
+        let pat = tmp </> "hs2max-spec.maxpat"
         Py.save p (Just "topdown") pat quickStart
         Py.validate p pat >>= (`shouldSatisfy` either (const False) ("All checks passed" `isPrefixOf`))
         Right laidOut <- loadPatch pat
         map boxText (boxes laidOut) `shouldBe` map boxText (boxes quickStart)
         lines' laidOut `shouldBe` lines' quickStart
-        Py.preview p pat (tmp </> "maxgen-spec.svg")
+        Py.preview p pat (tmp </> "hs2max-spec.svg")
       it "writes a Max for Live device" $ needPy $ \p -> do
         let tmp = outDir
         createDirectoryIfMissing True tmp
-        let dev = tmp </> "maxgen-spec.amxd"
+        let dev = tmp </> "hs2max-spec.amxd"
         Py.save p Nothing dev quickStart
         header <- BL.take 4 <$> BL.readFile dev
         header `shouldBe` "ampf"

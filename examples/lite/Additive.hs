@@ -2,12 +2,12 @@
 -- 1/k amplitude, written as a Haskell list; mapM makes one MSP voice per
 -- note. The patch is built by Haskell, not drawn: change the list, rerun.
 --
--- Run: maxgen-lite -r Additive.hs   (writes Additive.maxpat)
+-- Run: hs2max-lite -r Additive.hs   (writes Additive.maxpat)
 module Main (main) where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 import System.Exit (exitFailure)
 
 organ :: Sig -> Sig

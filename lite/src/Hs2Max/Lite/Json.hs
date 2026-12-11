@@ -1,5 +1,5 @@
 -- | A JSON value and its encoder: enough to write a .maxpat file.
-module MaxGen.Lite.Json
+module Hs2Max.Lite.Json
   ( Json (..)
   , encode
   ) where
@@ -37,7 +37,7 @@ instance IsString Json where
   fromString = JStr
 
 noArith :: a
-noArith = error "MaxGen.Lite.Json: arithmetic is not supported; Num exists for literals"
+noArith = error "Hs2Max.Lite.Json: arithmetic is not supported; Num exists for literals"
 
 encode :: Json -> String
 encode v = go v ""

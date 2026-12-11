@@ -1,12 +1,12 @@
-# maxgen-lite
+# hs2max-lite
 
 Max/MSP patch generation in plain Haskell. It compiles under [MicroHs](https://github.com/augustss/MicroHs), which needs only a C compiler, and under GHC.
 
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
 
 synth :: Patch s ()
 synth = do
@@ -31,24 +31,24 @@ main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
 
 More programs are in [examples/lite](../examples/lite/README.md).
 
-## maxgen-lite and maxgen
+## hs2max-lite and hs2max
 
-[maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs. The [maxgen README](../README.md#maxgen-and-maxgen-lite-compared) compares the two and shows the same patch in each.
+[hs2max](../README.md) checks cords at compile time with type-level ports. hs2max-lite keeps each box's ports in a value and checks cords when `build` runs. The [hs2max README](../README.md#hs2max-and-hs2max-lite-compared) compares the two and shows the same patch in each.
 
 ## Install
 
-The release binary is the MicroHs compiler with maxgen-lite embedded. It needs no C compiler or Haskell toolchain. Each `lite-v*` release has an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
+The release binary is the MicroHs compiler with hs2max-lite embedded. It needs no C compiler or Haskell toolchain. Each `lite-v*` release has an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
 
 ```text
-curl -L https://github.com/shakfu/maxgen/releases/download/lite-vX.Y.Z/maxgen-lite-macos-universal.tar.gz | tar xz
-./maxgen-lite-macos-universal/maxgen-lite -r Synth.hs
+curl -L https://github.com/shakfu/hs2max/releases/download/lite-vX.Y.Z/hs2max-lite-macos-universal.tar.gz | tar xz
+./hs2max-lite-macos-universal/hs2max-lite -r Synth.hs
 ```
 
-The Linux binaries are static. The macOS binary is not signed. macOS blocks it when a browser downloaded it; `curl` does not mark it, or run `xattr -d com.apple.quarantine maxgen-lite`. `make dist-lite` builds the binary for this machine.
+The Linux binaries are static. The macOS binary is not signed. macOS blocks it when a browser downloaded it; `curl` does not mark it, or run `xattr -d com.apple.quarantine hs2max-lite`. `make dist-lite` builds the binary for this machine.
 
 ### From source
 
-MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`, with the patches in `vendor/patches`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The maxgen Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install maxgen-lite for your own programs:
+MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`, with the patches in `vendor/patches`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The hs2max Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install hs2max-lite for your own programs:
 
 ```text
 make -C vendor/MicroHs install     # mhs, mcabal, mhs-lsp in ~/.mcabal/bin
@@ -59,7 +59,7 @@ mhs Synth.hs -r
 
 `mcabal` needs `ghc-compat` for every package. `scripts/vendor.sh [MICROHS_REF [GHC_COMPAT_VERSION]]` replaces both vendored copies.
 
-GHC: `cabal build maxgen-lite` from the maxgen root.
+GHC: `cabal build hs2max-lite` from the hs2max root.
 
 ## What `build` checks
 
@@ -76,13 +76,13 @@ GHC: `cabal build maxgen-lite` from the maxgen root.
 
 ## Boxes
 
-- `O.metro [250]`, `O.print ["a b", 1.5]`: object boxes, one constructor per object in `MaxGen.Lite.Objects`. Arguments are numbers and strings.
+- `O.metro [250]`, `O.print ["a b", 1.5]`: object boxes, one constructor per object in `Hs2Max.Lite.Objects`. Arguments are numbers and strings.
 
 - `O.toggle [("fontsize", 14)]`: UI boxes take attributes.
 
 - `message "bang"`, `comment "text"`, `props box [("bgcolor", ...)]`.
 
-- `raw 2 1 "myext 1 2"`: an object maxgen-lite does not know, with 2 inlets and 1 outlet. Its cords are not checked.
+- `raw 2 1 "myext 1 2"`: an object hs2max-lite does not know, with 2 inlets and 1 outlet. Its cords are not checked.
 
 - `a >- b`: run `a`, then add `b` and wire outlet 0 to inlet 0.
 
@@ -118,9 +118,9 @@ An inlet declared `Signal` rejects bangs and lists. One declared `MFloat` takes 
 Sound is written as expressions over `Sig`, then compiled to a `gen~` codebox or an MSP subpatcher:
 
 ```haskell
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 
 -- Two detuned oscillators, soft-clipped.
 voice :: Sig -> Sig
@@ -156,7 +156,7 @@ synth = do
 
 A list pattern such as `\[f] ->` fails at run time when `n` does not match it. GHC warns about it under `-Wall` (`-Wincomplete-uni-patterns`).
 
-This module is a port of maxgen's `MaxGen.Signal`. maxgen's simulator and Max probes test the shared compiler; see the [maxgen README](../README.md#simulator).
+This module is a port of hs2max's `Hs2Max.Signal`. hs2max's simulator and Max probes test the shared compiler; see the [hs2max README](../README.md#simulator).
 
 ## Large patches
 
@@ -187,15 +187,15 @@ patch = do
   end ~> out'
 ```
 
-The playground uses the same compiler and has the same limit. Stock MicroHs grows close to n^3 (500 boxes: 219 s); maxgen's MicroHs carries a fix (`vendor/patches/microhs-do-block.patch`). The measurements are in [docs/dev/native-lite-heap.md](../docs/dev/native-lite-heap.md); the upstream report is [docs/dev/issues/microhs-do-block-desugar.md](../docs/dev/issues/microhs-do-block-desugar.md).
+The playground uses the same compiler and has the same limit. Stock MicroHs grows close to n^3 (500 boxes: 219 s); hs2max's MicroHs carries a fix (`vendor/patches/microhs-do-block.patch`). The measurements are in [docs/dev/native-lite-heap.md](../docs/dev/native-lite-heap.md); the upstream report is [docs/dev/issues/microhs-do-block-desugar.md](../docs/dev/issues/microhs-do-block-desugar.md).
 
 ## Layout
 
-`build` places boxes on py2max's default grid. It does not use box sizes, so a large codebox can overlap its neighbour. On a machine with [py2max](https://github.com/shakfu/py2max), `MaxGen.Lite.Py2Max.save` lays a patch out:
+`build` places boxes on py2max's default grid. It does not use box sizes, so a large codebox can overlap its neighbour. On a machine with [py2max](https://github.com/shakfu/py2max), `Hs2Max.Lite.Py2Max.save` lays a patch out:
 
 ```haskell
-import MaxGen.Lite
-import MaxGen.Lite.Py2Max (save)
+import Hs2Max.Lite
+import Hs2Max.Lite.Py2Max (save)
 
 writeLaidOut :: MaxPat -> IO ()
 writeLaidOut = save ["py2max"] (Just "flow") "synth.maxpat"
@@ -203,10 +203,10 @@ writeLaidOut = save ["py2max"] (Just "flow") "synth.maxpat"
 
 ## Browser
 
-`lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with maxgen-lite embedded, so nothing is sent to a server. A build takes about 1 s. The page loads only its own files: the Ace editor and the Lato and JetBrains Mono fonts are in `lite/web/vendor`, with their licenses.
+`lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with hs2max-lite embedded, so nothing is sent to a server. A build takes about 1 s. The page loads only its own files: the Ace editor and the Lato and JetBrains Mono fonts are in `lite/web/vendor`, with their licenses.
 
 ```text
-make web         # writes build/web: index.html, mhs-maxgen.js, mhs-maxgen.wasm (1.9 MB)
+make web         # writes build/web: index.html, mhs-hs2max.js, mhs-hs2max.wasm (1.9 MB)
 make serve-web   # http://localhost:8000
 ```
 
@@ -222,12 +222,12 @@ make serve-web   # http://localhost:8000
 
 ## Development
 
-From the maxgen root:
+From the hs2max root:
 
-- `make test`: GHC tests, including `lite-spec` and the checks that lite and maxgen write the same JSON.
+- `make test`: GHC tests, including `lite-spec` and the checks that lite and hs2max write the same JSON.
 
 - `make test-mhs`: `lite-spec` under the vendored MicroHs, and the scope-escape case must not compile.
 
 - `make demo-lite`: writes `build/out/lite-synth.maxpat` with MicroHs.
 
-- `make gen`: regenerates `MaxGen.Lite.Objects` with maxgen's objects.
+- `make gen`: regenerates `Hs2Max.Lite.Objects` with hs2max's objects.

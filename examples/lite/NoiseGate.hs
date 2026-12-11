@@ -2,12 +2,12 @@
 -- fast attack and slow release) opens the gate above a threshold. switch
 -- runs as selector~ 2 and slide~ needs no loop, so msp accepts it.
 --
--- Run: maxgen-lite -r NoiseGate.hs   (writes NoiseGate.maxpat)
+-- Run: hs2max-lite -r NoiseGate.hs   (writes NoiseGate.maxpat)
 module Main (main) where
 
-import MaxGen.Lite
-import qualified MaxGen.Lite.Objects as O
-import qualified MaxGen.Lite.Signal as S
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
 import System.Exit (exitFailure)
 
 -- | Rises in 10 samples, falls in 4410 (about 0.1 s at 44.1 kHz).

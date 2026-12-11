@@ -32,6 +32,6 @@ benchmarks/*.exe
 benchmarks/build/
 benchmarks/results/
 
-# added by maxgen scripts/vendor.sh
+# added by hs2max scripts/vendor.sh
 !generated/base.pkg
 /mhs.conf
