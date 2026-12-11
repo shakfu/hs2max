@@ -15,7 +15,8 @@
 -- 'runGen' and 'runMSP' model what Max did on @make probe@ (Max 9):
 --
 -- * gen @phasor@ advances, then outputs; gen @sqrt@ of a negative is NaN.
--- * MSP @phasor~@ wraps only above 1, so it can output exactly 1.
+-- * MSP @phasor~@ subtracts 1 once when the phase passes 1: it can output
+--   exactly 1, and above the sample rate it grows without bound.
 module Hs2Max.Sim
   ( sampleRate
   , simulate
@@ -50,8 +51,8 @@ sampleRate = 48000
 simulate :: Int -> [[Double]] -> [Sig l 'Signal] -> [[Double]]
 simulate n inputs = evalGraph WrapReference n inputs . compile . map term
 
--- | 'simulate' with MSP's @phasor~@ wrap, which keeps a phase of exactly 1.
--- 'runMSP' should match this exactly; 'simulate' only off that edge.
+-- | 'simulate' with MSP's @phasor~@ wrap (see above). 'runMSP' should match
+-- this exactly; 'simulate' only while the phase stays below 1.
 simulateMSP :: Int -> [[Double]] -> [Sig l 'Signal] -> [[Double]]
 simulateMSP n inputs = evalGraph WrapMSP n inputs . compile . map term
 
@@ -124,7 +125,7 @@ opStep op st xs = case (op, xs, st) of
         q = p + f / sampleRate
     wrapMSP q
       | isNaN q || isInfinite q = 0
-      | q > 1 = q - fromIntegral (ceiling q - 1 :: Integer)
+      | q > 1 = q - 1
       | q < 0 = q - fromIntegral (floor q :: Integer)
       | otherwise = q
 

@@ -66,7 +66,7 @@ one node each; its operators mean those objects.
 | `switch` | c, a, b | a where c is not 0, else b | (none: see `selector`) |
 | `selector` | k, x1..xn | | `selector~ n`: input int(k); 0 at k <= 0; xn above n |
 | `cycle` | f | cos(2 pi p) for phase p, then p advances by f / sr | `cycle~` |
-| `phasor` | f | advances p by f / sr, wrapped into [0, 1), then outputs p | `phasor~`: outputs p, then advances; wraps only above 1, so it can output 1 |
+| `phasor` | f | advances p by f / sr, wrapped into [0, 1), then outputs p | `phasor~`: outputs p, then advances; subtracts 1 once if p > 1, so it can output 1, and p grows without bound for f > sr |
 | `noise` | (none); `seed` names the generator | in [-1, 1] | `noise~` |
 | `delay` | x; `samples` n | x, n samples earlier | `delay~ n n` |
 | `biquad` | x, a0, a1, a2, b1, b2 | (lowered to loops) | `biquad~`: y = a0 x + a1 x[-1] + a2 x[-2] - b1 y[-1] - b2 y[-2] |

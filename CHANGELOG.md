@@ -30,13 +30,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - `test/data/probe-vectors.json` (`make probe-vectors`, [format](docs/dev/probe-vectors.md)): the probe recording as test data for other implementations. Each channel has the graph Max ran, its gen~ code, the stimulus and the recorded samples. A shared file over porting the compiler to py2max: gen-dsp's graph frontend already covers more operators, and what hs2max adds is the measurements. `make test` fails when the file is stale.
 
-- `test/data/probe.wav`: the first 1024 samples after the impulse of a Max recording, 50 channels. The probe tests read it when `build/out/probe.wav` is absent, so they run on a clean checkout. `make probe-fixture` refreshes it.
+- `test/data/probe.wav`: the first 1024 samples after the impulse of a Max recording, 68 channels. The probe tests read it when `build/out/probe.wav` is absent, so they run on a clean checkout. `make probe-fixture` refreshes it.
 
 - `make gen` reads py2max's public `has_fixed_ports` and `get_object_info` instead of `_ARG_RESOLVERS`, `_VARIABLE_IO` and `_object_data`. It needs py2max 0.7.1 or later.
 
 - `outletOrder` probe: a 3-output `msp` and gen codebox, one channel per output. It checks in Max that output k leaves outlet k. Every other probe has one output, so none could detect the port-order fix below.
 
 - `outletX` probe: the same `msp` with its outlet boxes placed right to left, so x order and creation order disagree. `outletOrder` cannot tell the two rules apart, since its ports rise in x with creation order. Max agrees with `runMSP`: it numbers outlets by x.
+
+- `phasorNegative`, `phasorSr` and `phasorAboveSr` probes: `phasor` at -sr/4, sr and 1.5 sr, outside the range the `phasor` probe covers. They record what gen-dsp's phasor should match.
 
 - New probes go last. A recording that predates them lacks only trailing channels; those tests are pending, and the rest are still checked.
 
@@ -67,6 +69,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Constructors for `buddy`, `bondo`, `bucket`, `cycle`, `mtr`, `gate~`, `tapout~`, `fffb~`, `play~`, `sfrecord~` and `vst~`. Their port counts follow their arguments, but they were typed with fixed counts, so `buddy 3` had a 2-inlet type. Use `raw`.
 
 ### Fixed
+
+- `runMSP` modelled `phasor~` as wrapping its phase into (0, 1]. Max subtracts 1 at most once per sample, so above the sample rate the phase grows: at 1.5 sr it reaches 127.5 after 256 samples. Found by the `phasorAboveSr` probe.
 
 - `clip` with `lo > hi` gives `hi`, as gen `clip` and `clip~` both do. The simulator and constant folding gave `lo`. Found by comparing 256 probe samples instead of 32: the ramp passes 4 at sample 32, where the probe's signal lower bound exceeds its upper bound.
 

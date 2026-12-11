@@ -110,7 +110,7 @@ probes =
   , Probe "switchSignal" "switch with a non-boolean condition (!=~ 0, sig~ inputs)" (Both (\(_, _, r) -> S.switch r 1 (-1))) Exact
   , Probe "phasorNegative" "phasor at -sr/4 ramps down within [0, 1]" (Both (\(_, f, _) -> S.phasor (f * (-1)))) Exact
   , Probe "phasorSr" "phasor at exactly sr (a phase step of 1)" (Both (\(_, f, _) -> S.phasor (f * 4))) Exact
-  , Probe "phasorAboveSr" "phasor at 1.5 sr wraps more than once per sample" (Both (\(_, f, _) -> S.phasor (f * 6))) Exact
+  , Probe "phasorAboveSr" "phasor at 1.5 sr (a phase step above 1)" (Both (\(_, f, _) -> S.phasor (f * 6))) Exact
   ]
 
 -- | Three outputs that differ from the first sample on.
