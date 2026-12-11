@@ -1,8 +1,55 @@
 # maxgen
 
-Typed Max/MSP patch generation on top of [py2max](https://github.com/shakfu/py2max).
+Max/MSP patch generation in Haskell. A patch is a program: each box is a value, `~>` draws a patchline, and signal expressions compile to a `gen~` codebox or an MSP subpatcher. Bad patchlines are reported before Max opens the patch.
 
-A patchline between incompatible ports is a compile error. py2max lays out, validates, renders and packages the result.
+There are two implementations. They share the 873 objects and the signal compiler, and write the same JSON for the same patch.
+
+| | maxgen-lite | maxgen |
+|-|-|-|
+| Needs | a release binary or a browser | GHC and cabal |
+| A bad cord | listed when `build` runs | a compile error at its line |
+| Types | `Node s`, `Sig` | ports in the type: `Node s "metro" '[ '[ ], '[ ]] '[ 'Bang]` |
+| py2max | layout | layout, validate, preview, `.amxd` |
+| Simulator | no | yes |
+| Guide | [lite/README.md](lite/README.md) | this file |
+
+Start with maxgen-lite. It needs no Haskell toolchain, and its errors have the same text as maxgen's. It provides an integrated MicroHs compiler in two forms: a native binary (`make dist-lite`) and a WebAssembly build that runs the [browser playground](https://shakfu.github.io/maxgen/).
+
+Use maxgen if you already work with GHC, or need what it adds: errors at compile time, the signal simulator, and py2max validation, preview and Max for Live devices.
+
+[maxgen and maxgen-lite compared](#maxgen-and-maxgen-lite-compared) shows the same patch in each.
+
+## maxgen-lite
+
+```haskell
+{-# LANGUAGE OverloadedStrings #-}
+
+import MaxGen.Lite
+import qualified MaxGen.Lite.Objects as O
+import qualified MaxGen.Lite.Signal as S
+
+synth :: Patch s ()
+synth = do
+  pitch <- O.toggle [] >- O.metro [250] >- O.random [12] >- O.plus [60] >- O.mtof []
+  voice <- gen 1 (\[f] -> [S.tanh ((S.cycle f + S.cycle (f * 1.005)) * 0.4)])
+  speakers <- O.ezdac_ []
+  pitch ~> voice
+  voice ~> speakers
+  voice ~> inl 1 speakers
+
+main :: IO ()
+main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
+```
+
+```text
+maxgen-lite -r Synth.hs    # writes synth.maxpat
+```
+
+[lite/README.md](lite/README.md) covers install, boxes, subpatchers and signal expressions. [examples/lite](examples/lite/README.md) has five more programs.
+
+## maxgen
+
+Typed patch generation on top of [py2max](https://github.com/shakfu/py2max). A patchline between incompatible ports is a compile error. py2max lays out, validates, renders and packages the result.
 
 ```haskell
 {-# LANGUAGE DataKinds, MonoLocalBinds, OverloadedStrings #-}
@@ -40,7 +87,7 @@ maxgen code needs three extensions:
 
 - `OverloadedStrings`, for `Text` arguments such as `raw "myext 1 2"`.
 
-## What the types check
+### What the types check
 
 | Mistake | Error |
 |-|-|
@@ -69,7 +116,7 @@ maxgen code needs three extensions:
 
 - **Runtime errors:** a cord cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` below 1, a negative `delay`, `signum` on a signal, arithmetic on `Atom`, and `unsafeInput` past the declared inputs of `msp`.
 
-## Signal expressions
+### Signal expressions
 
 Sound is written as pure expressions and compiled to gen~ or MSP. Control stays in `Patch`, where `>-` chains outlet 0 into inlet 0.
 
@@ -175,7 +222,7 @@ out1 = v14;
 
 - A value reused in an expression is compiled once, however deep: 64 levels of `v + v` compile to 64 additions.
 
-## Simulator
+### Simulator
 
 `MaxGen.Sim` renders expressions offline:
 
@@ -212,7 +259,7 @@ The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x,
 
 To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 50 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `MaxGen.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording.
 
-## Where the types stop
+### Where the types stop
 
 - Generated objects reject exactly what py2max's `message_error` rejects; `test/data/oracle.json` checks every inlet for signal, bang, int and float. Where py2max is unsure, the inlet rejects nothing.
 
@@ -222,7 +269,7 @@ To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. T
 
 - Objects whose ports follow content (`js`, `poly~`, `mc.*`) or unmodelled arguments (`expr`, `matrix~`, `buddy`, `bondo`, `bucket`, `cycle`, `mtr`, `gate~`, `tapout~`, `fffb~`, `play~`, `sfrecord~`, `vst~`) have no constructor. Use `raw`.
 
-## How it uses py2max
+### How it uses py2max
 
 - **At generation:** `make gen` runs `scripts/gen_objects.py` inside py2max. It writes `src/MaxGen/Objects.hs` and `test/data/oracle.json`. The generated module lives in the repo, so building needs no Python.
 
@@ -232,9 +279,9 @@ Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 
 
 `MAXGEN_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
 
-## maxgen-lite
+## maxgen and maxgen-lite compared
 
-[`lite/`](lite/README.md) is a second implementation in plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks cords when it runs, and returns every error. Both use the same 873 objects and the same signal compiler, and write the same JSON for the same patch.
+maxgen-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks cords when it runs, and returns every error.
 
 | | maxgen | maxgen-lite |
 |-|-|-|

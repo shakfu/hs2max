@@ -33,7 +33,7 @@ More programs are in [examples/lite](../examples/lite/README.md).
 
 ## maxgen-lite and maxgen
 
-[maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs. The [maxgen README](../README.md#maxgen-lite) compares the two and shows the same patch in each.
+[maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs. The [maxgen README](../README.md#maxgen-and-maxgen-lite-compared) compares the two and shows the same patch in each.
 
 ## Install
 
