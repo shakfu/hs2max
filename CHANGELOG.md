@@ -28,6 +28,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Comparisons `gt`, `lt`, `eq` (1 or 0) and `switch c a b` (`a` where `c` is not 0, else `b`), in both packages. gen writes `gt`, `lt`, `eq` and `switch`. MSP writes `>~`, `<~` and `==~`, flipping `>~` and `<~` when the constant is on the left. It runs `switch` as `selector~ 2` with control `2 - (c != 0)`; the `!=~ 0` is dropped when `c` is a comparison. MSP has no conditional operator, and arithmetic selection (`b + c * (a - b)`) would let a NaN or infinity in the branch not taken reach the output. The signal function is `switch`, not `select`, because `select` is already the Max object. Six probes check them in Max.
 
+- `test/data/probe-vectors.json` (`make probe-vectors`, [format](docs/dev/probe-vectors.md)): the probe recording as test data for other implementations. Each channel has the graph Max ran, its gen~ code, the stimulus and the recorded samples. A shared file over porting the compiler to py2max: gen-dsp's graph frontend already covers more operators, and what hs2max adds is the measurements. `make test` fails when the file is stale.
+
 - `test/data/probe.wav`: the first 1024 samples after the impulse of a Max recording, 50 channels. The probe tests read it when `build/out/probe.wav` is absent, so they run on a clean checkout. `make probe-fixture` refreshes it.
 
 - `make gen` reads py2max's public `has_fixed_ports` and `get_object_info` instead of `_ARG_RESOLVERS`, `_VARIABLE_IO` and `_object_data`. It needs py2max 0.7.1 or later.

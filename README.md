@@ -6,8 +6,9 @@ There are two implementations. They share the 873 objects and the signal compile
 
 | | hs2max-lite | hs2max |
 |-|-|-|
+| Platform | [MicroHs](https://github.com/augustss/MicroHs) | [Haskell](https://www.haskell.org) |
 | Needs | a release binary or a browser | GHC and cabal |
-| A bad cord | listed when `build` runs | a compile error at its line |
+| A bad patchline | listed when `build` runs | a compile error at its line |
 | Types | `Node s`, `Sig` | ports in the type: `Node s "metro" '[ '[ ], '[ ]] '[ 'Bang]` |
 | py2max | layout | layout, validate, preview, `.amxd` |
 | Simulator | no | yes |
@@ -114,7 +115,7 @@ hs2max code needs three extensions:
 
 - **Escape hatch:** `raw @2 @1 "myext 1 2"` gives an unchecked box.
 
-- **Runtime errors:** a cord cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` below 1, a negative `delay`, `signum` on a signal, arithmetic on `Atom`, and `unsafeInput` past the declared inputs of `msp`.
+- **Runtime errors:** a patchline cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` below 1, a negative `delay`, `signum` on a signal, arithmetic on `Atom`, and `unsafeInput` past the declared inputs of `msp`.
 
 ### Signal expressions
 
@@ -241,7 +242,7 @@ It has three interpreters:
 
 - `runGen` parses and runs the gen code hs2max emits.
 
-- `runMSP` runs the boxes and cords of an emitted MSP subpatcher, using MSP's argument and inlet rules.
+- `runMSP` runs the boxes and patchlines of an emitted MSP subpatcher, using MSP's argument and inlet rules.
 
 The tests check closed forms against `evalGraph`: impulse responses of a one-pole lowpass and a comb filter, a delay, and phasor and cycle values. QuickCheck then requires all three interpreters to agree on random expressions, including loops for gen. Injecting `-~` in place of `!-~` makes three tests fail.
 
@@ -275,13 +276,13 @@ To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. T
 
 - **At runtime:** `Hs2Max.Py2Max` writes a `.maxpat` and runs `py2max optimize`, `validate` and `preview`. A `.amxd` destination produces a Max for Live device.
 
-Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 0.7.1, `validate` typed `line~` and `curve~` outlet 1 as a signal, so it rejected a valid cord such as `line~` into `counter`.
+Both need py2max 0.7.1 or later. `make gen` reads its `has_fixed_ports`. Before 0.7.1, `validate` typed `line~` and `curve~` outlet 1 as a signal, so it rejected a valid patchline such as `line~` into `counter`.
 
 `HS2MAX_PY2MAX` sets the py2max command, e.g. `uv run --project ../py2max py2max`.
 
 ## hs2max and hs2max-lite compared
 
-hs2max-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks cords when it runs, and returns every error.
+hs2max-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) compiles it, so it needs no GHC. Ports are values, not types: `build` checks patchlines when it runs, and returns every error.
 
 | | hs2max | hs2max-lite |
 |-|-|-|
@@ -293,7 +294,7 @@ hs2max-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) com
 | Port | `out @1 t`, `inl @1 osc` | `out 1 t`, `inl 1 osc` |
 | `trigger` | `trigger (TFloat :& TFloat :& HNil)` | `trigger [TFloat, TFloat]` |
 | `gen` inputs | `gen @Stereo $ \(f :& g :& HNil) -> ... :& HNil` | `gen 2 (\[f, g] -> [...])` |
-| Bad cord | compile error | `build` returns `Left` |
+| Bad patchline | compile error | `build` returns `Left` |
 | Loop in `msp` | compile error | `build` returns `Left` |
 | Wrong number of `gen` inputs | compile error | pattern-match failure at run time |
 | Box from another patcher | compile error | compile error |
@@ -350,7 +351,7 @@ The imports are those of the first example; hs2max-lite imports `Hs2Max.Lite`, `
 Cannot connect metro outlet 0 (Bang) to gen.codebox~ inlet 0: it rejects Bang
 ```
 
-hs2max reports it at compile time, at the line of the cord. hs2max-lite reports it when `build` runs, with any other bad cords.
+hs2max reports it at compile time, at the line of the patchline. hs2max-lite reports it when `build` runs, with any other bad patchlines.
 
 MicroHs is vendored in `vendor/MicroHs`, with `ghc-compat` in `vendor/ghc-compat`. The Makefile builds them on first use, so the lite targets need only a C compiler and no network.
 

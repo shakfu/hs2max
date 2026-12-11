@@ -258,6 +258,17 @@ spec = do
     let msp name = [w | (n, _, _, w) <- channels, (name <> "/msp/") `T.isPrefixOf` n]
     msp "outletX" `shouldBe` reverse (msp "outletOrder")
 
+  describe "probe vectors" $ do
+    it "pair each channel with a graph of its backend" $
+      ( length channelGraphs
+      , [n | ((n, _, _, _), (b, _, _)) <- zip channels channelGraphs, not (("/" <> b <> "/") `T.isInfixOf` (n <> "/"))]
+      )
+        `shouldBe` (length channels, [])
+    it "test/data/probe-vectors.json is current (make probe-vectors)" $ do
+      v <- (>>= vectors) . readWav <$> B.readFile "test/data/probe.wav"
+      file <- A.eitherDecodeFileStrict "test/data/probe-vectors.json"
+      (file :: Either String Value) `shouldBe` v
+
   probeSpec
 
 -- | Checks a recording by Max of @make probe@'s patch: build/out/probe.wav

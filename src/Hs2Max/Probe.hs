@@ -30,6 +30,8 @@ module Hs2Max.Probe
   , readWav
   , checkChannel
   , probeLength
+  , channelGraphs
+  , vectors
   ) where
 
 import Data.Bits (shiftL, (.|.))
@@ -44,7 +46,9 @@ import GHC.Float (castWord32ToFloat, castWord64ToDouble)
 import Hs2Max.Layout (boxWidthFor)
 import Hs2Max.Objects qualified as O
 import Hs2Max.Patch (addBox, addLine, modifyBox)
-import Hs2Max.Signal (Loop (..), Sig, feedback, feedbackN, gen, msp, rawGen)
+import Hs2Max.Lite.Expr (GNode (..), Graph (..), LoopVar (..), Op (..), compile, lowerGen, lowerMSP)
+import Hs2Max.Lite.Expr qualified as E
+import Hs2Max.Signal (Loop (..), Sig, feedback, feedbackN, gen, msp, rawGen, term, unsafeInput)
 import Hs2Max.Signal qualified as S
 import Hs2Max.Sim (runGen, runMSP)
 import Hs2Max.Types
@@ -104,6 +108,9 @@ probes =
   , Probe "eq" "eq and ==~ are 1 only where the ramp is exactly 0" (Both (\(_, _, r) -> S.eq r 0)) Exact
   , Probe "switch" "switch and selector~ 2 with a comparison condition" (Both (\(_, f, r) -> S.switch (S.gt r 0) (S.cycle f) r)) Exact
   , Probe "switchSignal" "switch with a non-boolean condition (!=~ 0, sig~ inputs)" (Both (\(_, _, r) -> S.switch r 1 (-1))) Exact
+  , Probe "phasorNegative" "phasor at -sr/4 ramps down within [0, 1]" (Both (\(_, f, _) -> S.phasor (f * (-1)))) Exact
+  , Probe "phasorSr" "phasor at exactly sr (a phase step of 1)" (Both (\(_, f, _) -> S.phasor (f * 4))) Exact
+  , Probe "phasorAboveSr" "phasor at 1.5 sr wraps more than once per sample" (Both (\(_, f, _) -> S.phasor (f * 6))) Exact
   ]
 
 -- | Three outputs that differ from the first sample on.
@@ -155,6 +162,105 @@ channels =
     viaMSP :: (Box -> Box) -> (Ins 'NoLoop -> HL (Sig 'NoLoop) outs) -> [[Double]]
     viaMSP edit f =
       only "msp" [runMSP probeLength ins q | b <- map edit (boxes (() <$ msp3 f)), Just v <- [KM.lookup "patcher" (boxAttrs b)], A.Success q <- [A.fromJSON v]]
+
+-- | The graph behind each channel of 'channels', in the same order: the
+-- backend, the graph that backend compiles, and the output it recorded.
+channelGraphs :: [(Text, Graph, Int)]
+channelGraphs =
+  concat
+    [ case probeBody p of
+        Both f -> [viaGen [term (f gIns)] 0, viaMSP [term (f mIns)] 0]
+        GenOnly f -> [viaGen [term (f gIns)] 0]
+        Both3 f -> [viaGen (hmap term (f gIns)) k | k <- [0 .. 2]] <> [viaMSP (hmap term (f mIns)) k | k <- [0 .. 2]]
+        -- the outlet boxes are mirrored, so outlet k carries output 2 - k
+        MSPMirrored f -> [viaMSP (hmap term (f mIns)) k | k <- [2, 1, 0]]
+    | p <- probes
+    ]
+  where
+    gIns :: Ins 'Loop
+    gIns = (unsafeInput 1, unsafeInput 2, unsafeInput 3)
+    mIns :: Ins 'NoLoop
+    mIns = (unsafeInput 1, unsafeInput 2, unsafeInput 3)
+    viaGen ts k = ("gen", compile (lowerGen ts), k)
+    viaMSP ts k = ("msp", compile (lowerMSP ts), k)
+
+-- | A recording as test data for other implementations: the stimulus, and
+-- for each channel the graph Max ran and the samples it recorded. Format:
+-- docs/dev/probe-vectors.md.
+vectors :: Wav -> Either String A.Value
+vectors (Wav rate (imp : recorded))
+  | start >= length imp = Left "no impulse in channel 1"
+  | otherwise =
+      Right $
+        A.object
+          [ "format" .= ("hs2max-probe-vectors/1" :: Text)
+          , "samplerate" .= rate
+          , "length" .= probeLength
+          , "inputs" .= [impulse, replicate probeLength (fromIntegral rate / 4), ramp]
+          , "channels" .= zipWith3 channel channels channelGraphs aligned
+          ]
+  where
+    start = length (takeWhile (< 0.5) imp)
+    aligned = map (take probeLength . drop start) recorded
+    impulse = 1 : replicate (probeLength - 1) (0 :: Double)
+    ramp = [0.25 * fromIntegral t - 4 | t <- [0 .. probeLength - 1]] :: [Double]
+    channel (name, question, ex, _) (backend, g, k) got =
+      A.object $
+        [ "name" .= name
+        , "question" .= question
+        , "backend" .= backend
+        , "output" .= k
+        , "expect" .= case ex of
+            Exact -> A.String "exact"
+            Range lo hi -> A.object ["range" .= [lo, hi]]
+        , "graph" .= graphJson g
+        , "recorded" .= got
+        ]
+          <> ["genexpr" .= E.genCode 3 g | backend == ("gen" :: Text)]
+vectors _ = Left "no channels"
+
+graphJson :: Graph -> A.Value
+graphJson (Graph nodes loops outs) =
+  A.object
+    [ "nodes" .= map node nodes
+    , "loops" .= [A.object ["id" .= lvId l, "delay" .= lvDelay l, "value" .= lvValue l] | l <- loops]
+    , "outputs" .= outs
+    ]
+  where
+    node (i, g) = A.object $ ("id" .= i) : case g of
+      GConst c -> ["op" .= ("const" :: Text), "value" .= c]
+      GInput k -> ["op" .= ("input" :: Text), "index" .= k]
+      GHist h -> ["op" .= ("hist" :: Text), "loop" .= h]
+      GApp op as -> ["op" .= opName op, "args" .= as] <> opParams op
+    opParams = \case
+      Delay n -> ["samples" .= n]
+      Noise seed -> ["seed" .= seed]
+      _ -> []
+    opName :: Op -> Text
+    opName = \case
+      Add -> "add"
+      Sub -> "sub"
+      Mul -> "mul"
+      Div -> "div"
+      Min -> "min"
+      Max -> "max"
+      Cycle -> "cycle"
+      Phasor -> "phasor"
+      Noise _ -> "noise"
+      Tanh -> "tanh"
+      Clip -> "clip"
+      Mtof -> "mtof"
+      Abs -> "abs"
+      Sqrt -> "sqrt"
+      Delay _ -> "delay"
+      Biquad -> "biquad"
+      Slide -> "slide"
+      Gt -> "gt"
+      Lt -> "lt"
+      Equal -> "eq"
+      Neq -> "neq"
+      Switch -> "switch"
+      Selector -> "selector"
 
 single :: (Ins l -> Sig l 'Signal) -> Ins l -> HL (Sig l) '[ 'Signal]
 single f x = f x :& HNil

@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite examples-lite dist-lite web test-web serve-web probe probe-fixture gen
+.PHONY: build test test-mhs demo demo-lite examples-lite dist-lite web test-web serve-web probe probe-fixture probe-vectors gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -106,6 +106,11 @@ probe:
 # Copy the frames the tests read from build/out/probe.wav to test/data.
 probe-fixture:
 	python3 -I scripts/trim_probe.py build/out/probe.wav test/data/probe.wav 16 1024
+
+# Write test/data/probe-vectors.json from test/data/probe.wav: the recording
+# as test data for other implementations (docs/dev/probe-vectors.md).
+probe-vectors:
+	cabal run -v0 hs2max-probe -- vectors test/data/probe.wav test/data/probe-vectors.json
 
 # Regenerate src/Hs2Max/Objects.hs and test/data/oracle.json from py2max.
 gen:
