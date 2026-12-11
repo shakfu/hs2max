@@ -80,6 +80,10 @@ tests =
   , ( "parallel cords get an order"
     , "\"order\":1" `isInfixOf` jsonOf (do m <- O.metro []; p <- O.print []; m ~> p; m ~> p)
     )
+  , ( "cord order counts per pair of boxes"
+    , let j = jsonOf (do m <- O.metro []; p <- O.print []; q <- O.print []; m ~> p; m ~> q; m ~> p)
+       in (count "\"order\":0" j, count "\"order\":1" j) == (2, 1)
+    )
   , ( "subpatcher signal inlet rejects bang"
     , errorsOf (do m <- O.metro []; fx <- subpatcher "fx" [Signal] fxBody; m ~> fx)
         == ["Cannot connect metro outlet 0 (Bang) to fx inlet 0: it rejects Bang"]
@@ -142,6 +146,12 @@ tests =
   , ( "msp runs switch as selector~ 2"
     , let j = jsonOf (() <$ msp "m" 1 (\[x] -> [S.switch x 1 (-1)]))
        in all (\t -> j `contains` ("\"text\":\"" ++ t ++ "\"")) ["!=~ 0", "!-~ 2", "selector~ 2", "sig~ 1", "sig~ -1"]
+    )
+  , ( "gen folds x + 0, x - 0, x * 1 and x / 1"
+    , jsonOf (() <$ gen 1 (\[x] -> [(1 * (0 + x) - 0) / 1 * 1])) `contains` "\"code\":\"out1 = in1;\\r\\n\""
+    )
+  , ( "msp builds no box for x * 1 + 0"
+    , count "\"box\":" (jsonOf (() <$ msp "m" 1 (\[x] -> [x * 1 + 0]))) == 3
     )
   , ( "an msp box is wired like an object"
     , errorsOf (do m <- O.metro []; v <- msp "v" 1 (\[x] -> [x]); m ~> v)

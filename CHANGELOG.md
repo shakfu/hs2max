@@ -10,7 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Browser playground (`lite/web`, `make web`): MicroHs compiled to WebAssembly with maxgen-lite embedded. The page compiles and runs a patch in about 1 s, draws it, and saves or copies the `.maxpat`. A fresh compiler instance runs each build instead of driving the MicroHs REPL, so no state carries between builds.
 
-- The signal compiler moved to `MaxGen.Lite.Expr`, in `maxgen-lite`, so both packages share it. It uses association lists instead of `Data.Map`, which MicroHs's `base` lacks.
+- The signal compiler moved to `MaxGen.Lite.Expr`, in `maxgen-lite`, so both packages share it. It uses its own hash-keyed tree instead of `Data.Map`, which MicroHs's `base` lacks.
 
 - `cabal.project` lists both packages; `make test` and CI run `cabal test all`.
 
@@ -21,6 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - `biquad` and `slide` signal filters, as `biquad~` and `slide~` in MSP and as `History` loops in gen. Their type has no `'Loop`, so a filter alone does not make an expression gen-only. Slide values below 1, including 0, act as 1, as measured in Max: the `slide~` reference does not say.
 
   `biquad` coefficients are numbers, not signals. Measured in Max, `biquad~` reads a signal coefficient once per vector. With `smooth 1`, the default, it ramps to the new value across the vector; with `smooth 0` it holds it. Neither matches gen, which would read it every sample.
+
+- `examples/lite`: five maxgen-lite programs: Karplus-Strong strings, a sample-and-hold, a noise gate in MSP, a MIDI drum sequencer, and an additive organ built from a list. `make test` compiles each with GHC. `make examples-lite` builds each with the `maxgen-lite` binary, or the one named by `LITE=`; CI runs it with each release binary.
 
 - `make dist-lite` builds `build/dist/maxgen-lite`: the MicroHs compiler with maxgen-lite embedded, 1.9 MiB, which runs `maxgen-lite -r Patch.hs` with no C compiler. It sets a 10M-cell heap instead of MicroHs's 50M (peak RSS 181 MiB instead of 796 MiB; measurements in `docs/dev/native-lite-heap.md`). `lite/dist/LiteMain.hs` passes `-q`, since an embedded binary otherwise warns about a missing `mhs.conf` on stdout on every run. `scripts/dist_lite_report.py` fails the build if a patch prints anything, or if a type error does not print and exit 1. CI builds a static `linux-x86_64` and `linux-arm64` binary and a universal macOS one on every push; a `lite-v*` tag publishes them as release archives with `SHA256SUMS`. A universal macOS binary avoids an Intel runner. The macOS binary is not signed.
 
@@ -50,6 +52,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - `line~` and `curve~` outlet 1 is typed `Bang`, not `Signal`: it bangs when the ramp ends. py2max classified it as a signal. `make gen` and `Py.validate` need py2max 0.7.1 or later; earlier `validate` rejects `line~` outlet 1 into `counter`.
 
+- The vendored MicroHs carries `vendor/patches/microhs-do-block.patch`, and `scripts/vendor.sh` applies it and regenerates `generated/mhs.c`. A `do` block of n binds compiled in O(n^3), in desugaring: `eLet` counted uses with a `freeVars` that is quadratic in lambda depth, and `substExp` searched for a fresh name from `a0` on each rename. A 500-box maxgen-lite block compiles in 22.9 s instead of 219 s; it is still O(n^2), so blocks of about 100 boxes stay the advice ([docs/dev/native-lite-heap.md](docs/dev/native-lite-heap.md)). A patch over waiting for upstream, because every maxgen-lite patch is a `do` block. `make` rebuilds `mhs` when `generated/mhs.c` changes.
+
+- `x + 0`, `x - 0`, `x * 1` and `x / 1` fold to `x`; each was a box. Where `x` is `-0`, `x + 0` was `+0`. `x * 0` is kept: it is NaN where `x` is infinite or NaN.
+
 - `simulate`, `runGen` and `runMSP` index inputs in O(log n) and keep only the loop and delay history they can read. Input lookup walked the list each sample, so a run of n samples took O(n^2).
 
 ### Removed
@@ -70,7 +76,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - A signal value reused in an expression is compiled once. `compile`, `lowerGen`, `recTerm` and `hasLoop` walked the expanded tree, so 64 levels of `v + v` took 2^64 steps, and `lowerGen` copied each use. Each `App` and `Rec` now carries a 64-bit structural hash, built from its children's in O(1), and passes memoize by it. Graph nodes are still merged by exact comparison. A hash collision between two different subterms would merge them; for n subterms the chance is about n^2 / 2^65. Observable sharing (`StableName`) was the alternative, but MicroHs has none. `Term` is now abstract except `Const` and `Input`; `lowerGen` takes all outputs, so they share one lowered graph. In maxgen-lite, an error in a reused value is reported once instead of once per use.
 
-  The node tables are hash-keyed trees instead of association lists, so building a graph of n distinct nodes is no longer O(n^2): a 2000-term `gen` expression builds in 4.9 s instead of 21.3 s, with the same output.
+  Graph building, gen code and MSP wiring look nodes up in hash-keyed trees instead of association lists. Cord `order` is counted by one sort instead of a scan per cord, in both packages. Each was O(n^2). In `cabal repl`, 2000 and 4000 terms build in 0.74 s and 1.55 s with `gen`, and in 2.4 s and 4.5 s with `msp`, which took 22 s and 95 s. The output is unchanged.
 
 ## [0.1.0]
 

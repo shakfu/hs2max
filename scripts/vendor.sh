@@ -5,9 +5,12 @@
 # vendor/ghc-compat.version. mcabal needs ghc-compat for every package.
 #
 # Leaves out MicroHs's tests, benchmarks, boards and web-mhs: building mhs,
-# mcabal and the web compiler does not use them.
+# mcabal and the web compiler does not use them. Applies
+# vendor/patches/microhs-*.patch and regenerates generated/mhs.c from the
+# patched source, since bin/mhs is built from that file, not from src.
 set -eu
 cd "$(dirname "$0")/.."
+ROOT=$(pwd)
 REF=${1:-$(cat vendor/MicroHs.ref)}
 GCV=${2:-$(cat vendor/ghc-compat.version)}
 TMP=$(mktemp -d)
@@ -23,6 +26,14 @@ git -C "$TMP" archive FETCH_HEAD -- . ':!tests' ':!benchmarks' ':!boards' ':!web
 # it visible to git here. mhs.conf is written by make.
 printf '\n# added by maxgen scripts/vendor.sh\n!generated/base.pkg\n/mhs.conf\n' >> vendor/MicroHs/.gitignore
 echo "$REF" > vendor/MicroHs.ref
+
+for p in vendor/patches/microhs-*.patch; do
+  patch -s -p1 -d vendor/MicroHs < "$p"
+done
+# Build the unpatched bootstrap in a copy, then compile the patched source.
+cp -R vendor/MicroHs "$TMP/build"
+make -s -C "$TMP/build" bin/mhs
+(cd "$TMP/build" && MHSDIR=. bin/mhs -z -i -imhs -isrc -ilib -ilib/libmhs MicroHs.Main -o"$ROOT/vendor/MicroHs/generated/mhs.c")
 
 curl -fsSL "https://hackage.haskell.org/package/ghc-compat-$GCV/ghc-compat-$GCV.tar.gz" -o "$TMP/gc.tar.gz"
 rm -rf vendor/ghc-compat

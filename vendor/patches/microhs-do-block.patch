@@ -1,0 +1,64 @@
+MicroHs: compile a do block of n binds in O(n^2), not O(n^3).
+Applied by scripts/vendor.sh. Upstream: https://github.com/augustss/MicroHs/issues/588
+
+- eLet counted a variable's uses with freeVars, which is quadratic in
+  lambda depth; it runs once per bind.
+- substExp searched for a fresh name from a0 each time it renamed a
+  lambda, comparing each candidate with every variable of the body.
+
+--- a/src/MicroHs/Desugar.hs
++++ b/src/MicroHs/Desugar.hs
+@@ -557,12 +557,28 @@
+     case b of
+       Var j | i == j -> e
+       _ ->
+-        case filter (== i) (freeVars b) of
+-          []  -> b                -- no occurences, no need to bind
++        case occurrences i b of
++          0 -> b                  -- no occurences, no need to bind
+           -- The single use substitution is essential for performance.
+-          [_] -> substExp i e b   -- single occurrence, substitute  XXX could be worse if under lambda,
++          1 -> substExp i e b     -- single occurrence, substitute  XXX could be worse if under lambda,
+                                   -- see the note on Z in MicroHs.Abstract
+-          _   -> App (Lam i b) e  -- just use a beta redex
++          _ -> App (Lam i b) e    -- just use a beta redex
++
++-- The free occurrences of i in an expression, counted up to 2.
++-- freeVars would do, but it deletes each bound variable from the list of
++-- free variables below it, which is quadratic in the nesting depth, and
++-- eLet runs once per binding: a do block of n binds took O(n^3).
++occurrences :: Ident -> Exp -> Int
++occurrences i = go 0
++  where
++    go n ae
++      | n >= 2 = n
++      | otherwise =
++          case ae of
++            Var j -> if i == j then n + 1 else n
++            App f a -> go (go n f) a
++            Lam j e -> if i == j then n else go n e
++            Lit _ -> n
+ 
+ -- Change from x to y inside e.
+ substAlpha :: Ident -> Exp -> Exp -> Exp
+--- a/src/MicroHs/Exp.hs
++++ b/src/MicroHs/Exp.hs
+@@ -67,11 +67,13 @@
+                  ae
+                else if i `elem` freeVars se then
+                  let
+-                   fe = allVarsExp e
+-                   ase = allVarsExp se
+-                   j = head [ v | n <- enumFrom (0::Int),
+-                              let { v = mkIdent ("a" ++ show n) },
+-                              v `notElem` ase, v `notElem` fe, v /= si ]
++                   -- One more than the largest a<n> in use. Trying a0, a1, ...
++                   -- in turn compared each with every variable of e, and in
++                   -- nested lambdas earlier renames had taken the small n.
++                   index v = case unIdent v of
++                               'a' : ds@(_:_) | all isDigit ds -> foldl (\ k c -> 10 * k + ord c - ord '0') 0 ds
++                               _ -> -1 :: Int
++                   j = mkIdent ("a" ++ show (1 + maximum (map index (si : allVarsExp se ++ allVarsExp e))))
+                  in
+                    --trace ("substExp " ++ show [si, i, j]) $
+                    Lam j (substExp si se (substExp i (Var j) e))

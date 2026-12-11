@@ -72,6 +72,10 @@ spec = do
     it "writes comparisons and switch as gen functions" $
       genOf (gen1 (\x -> S.switch (S.gt x 0) (S.lt x 1) (S.eq x 2)))
         `shouldBe` "v2 = gt(in1, 0);\nv4 = lt(in1, 1);\nv6 = eq(in1, 2);\nv7 = switch(v2, v4, v6);\nout1 = v7;\n"
+    it "folds x + 0, x - 0, x * 1 and x / 1" $
+      genOf (gen1 (\x -> (1 * (0 + x) - 0) / 1 * 1)) `shouldBe` "out1 = in1;\n"
+    it "keeps x * 0, which is NaN for an infinite x" $
+      genOf (gen1 (* 0)) `shouldBe` "v2 = in1 * 0;\nout1 = v2;\n"
     it "keeps sharing through lowering" $
       count "phasor(" (genOf (gen1 (\x -> iterate (\v -> S.phasor v + v) x !! 64))) `shouldBe` 64
     it "keeps an unused input's inlet" $
@@ -125,6 +129,8 @@ spec = do
     it "feeds a comparison to switch without !=~" $
       fst (mspOf (msp1 (\x -> S.switch (S.gt x 0.5) (S.cycle x) x)))
         `shouldBe` [Nothing, Just ">~ 0.5", Just "!-~ 2", Just "cycle~", Just "selector~ 2", Nothing]
+    it "builds no box for x * 1 + 0" $
+      mspOf (msp1 (\x -> x * 1 + 0)) `shouldBe` ([Nothing, Nothing], [("obj-1", 0, "obj-2", 0)])
     it "flips a comparison with a constant on the left" $
       fst (mspOf (msp1 (S.gt 1))) `shouldBe` [Nothing, Just "<~ 1", Nothing]
     it "builds a value shared 64 levels deep once per node" $

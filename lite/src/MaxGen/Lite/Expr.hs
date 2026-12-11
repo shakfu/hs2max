@@ -108,12 +108,25 @@ hashString = foldl (\h c -> combine h (fromIntegral (fromEnum c))) 6
 
 -- | 'App', folded when every argument is constant, the op is pure and the
 -- result is finite: neither backend can write @Infinity@ or @NaN@ as a number.
+-- The identities @x + 0@, @x - 0@, @x * 1@ and @x / 1@ fold to @x@.
 app :: Op -> [Term] -> Term
-app op ts = maybe (mkApp op ts) Const (mapM constOf ts >>= fold op >>= finite)
+app op ts = maybe (identity op ts) Const (mapM constOf ts >>= fold op >>= finite)
   where
     finite c = if isNaN c || isInfinite c then Nothing else Just c
     constOf (Const c) = Just c
     constOf _ = Nothing
+
+-- | @x + 0@ is @+0@ where @x@ is @-0@; that sign is the only change.
+-- @x * 0@ stays: it is not 0 where @x@ is infinite or NaN.
+identity :: Op -> [Term] -> Term
+identity op ts = case (op, ts) of
+  (Add, [x, Const 0]) -> x
+  (Add, [Const 0, x]) -> x
+  (Sub, [x, Const 0]) -> x
+  (Mul, [x, Const 1]) -> x
+  (Mul, [Const 1, x]) -> x
+  (Div, [x, Const 1]) -> x
+  _ -> mkApp op ts
 
 fold :: Op -> [Double] -> Maybe Double
 fold op cs = case (op, cs) of
@@ -207,6 +220,16 @@ insertH h k v m = case m of
     | h < h' -> Bin h' kvs (insertH h k v l) r
     | h > h' -> Bin h' kvs l (insertH h k v r)
     | otherwise -> Bin h' ((k, v) : kvs) l r
+
+-- | An 'HMap' on node ids. 'fromListI' keeps the first of equal keys, as 'lookup' does.
+lookupI :: Int -> HMap Int v -> Maybe v
+lookupI i = lookupH (mix (fromIntegral i)) i
+
+insertI :: Int -> v -> HMap Int v -> HMap Int v
+insertI i = insertH (mix (fromIntegral i)) i
+
+fromListI :: [(Int, v)] -> HMap Int v
+fromListI = foldr (uncurry insertI) Tip
 
 data CS = CS
   { csNodes :: HMap GNode Int
@@ -351,8 +374,10 @@ genCode nIn (Graph nodes loops outs) =
       ++ ["unused_in" ++ show k ++ " = in" ++ show k ++ ";" | k <- [1 .. nIn], k `notElem` used]
   where
     used = [k | (_, GInput k) <- nodes]
-    node i = fromMaybe (error ("MaxGen.Lite.Expr.genCode: no node " ++ show i)) (lookup i nodes)
-    loopOf h = head [lv | lv <- loops, lvId lv == h]
+    table = fromListI nodes
+    node i = fromMaybe (error ("MaxGen.Lite.Expr.genCode: no node " ++ show i)) (lookupI i table)
+    loopTable = fromListI [(lvId lv, lv) | lv <- loops]
+    loopOf h = fromMaybe (error ("MaxGen.Lite.Expr.genCode: no loop " ++ show h)) (lookupI h loopTable)
     -- a one-sample loop is a History; a longer one a Delay read before write
     loopDecl (LoopVar h 1 _) = "History h" ++ show h ++ ";"
     loopDecl (LoopVar h d _) = "Delay h" ++ show h ++ "(" ++ show (d + 1) ++ ");"
@@ -424,40 +449,41 @@ data MspOps m b = MspOps
 mspBody :: Monad m => MspOps m b -> Int -> Graph -> m ()
 mspBody ops nIn (Graph nodes _ outs) = do
   inlets <- sequence (replicate nIn (opInlet ops))
-  built <- go inlets [] nodes
+  built <- go inlets Tip nodes
   outlets <- mapM (const (opOutlet ops)) outs
   sigs <- constSources ops constOf built outs
   sequence_ [opLine ops (at sigs v, 0) (o, 0) | (o, v) <- zip outlets outs]
   where
-    constOf i = case lookup i nodes of
+    table = fromListI nodes
+    constOf i = case lookupI i table of
       Just (GConst c) -> Just c
       _ -> Nothing
     -- box for each op node, in dependency order
     go _ acc [] = pure acc
     go inlets acc ((i, g) : rest) = case g of
-      GInput k -> go inlets ((i, inlets !! (k - 1)) : acc) rest
+      GInput k -> go inlets (insertI i (inlets !! (k - 1)) acc) rest
       GConst _ -> go inlets acc rest
       GHist _ -> error "MaxGen.Lite.Expr.mspBody: loop in an MSP graph"
       GApp op args -> do
         let (name, as, wires) = mspPlan op [(j, constOf j) | j <- args]
         b <- opBox ops name as
-        let acc' = (i, b) : acc
+        let acc' = insertI i b acc
         srcs <- constSources ops constOf acc' (map fst wires)
         sequence_ [opLine ops (at srcs j, 0) (b, inlet) | (j, inlet) <- wires]
         go inlets acc' rest
 
-at :: [(Int, b)] -> Int -> b
-at m j = fromMaybe (error ("MaxGen.Lite.Expr: node " ++ show j ++ " has no box")) (lookup j m)
+at :: HMap Int b -> Int -> b
+at m j = fromMaybe (error ("MaxGen.Lite.Expr: node " ++ show j ++ " has no box")) (lookupI j m)
 
 -- | Sources for nodes, adding a @sig~@ box for each constant among them.
-constSources :: Monad m => MspOps m b -> (Int -> Maybe Double) -> [(Int, b)] -> [Int] -> m [(Int, b)]
+constSources :: Monad m => MspOps m b -> (Int -> Maybe Double) -> HMap Int b -> [Int] -> m (HMap Int b)
 constSources ops constOf acc0 = foldr step (pure acc0)
   where
     step j macc = do
       acc <- macc
-      case (lookup j acc, constOf j) of
+      case (lookupI j acc, constOf j) of
         (Just _, _) -> pure acc
-        (Nothing, Just c) -> (\b -> (j, b) : acc) <$> opBox ops "sig~" [c]
+        (Nothing, Just c) -> (\b -> insertI j b acc) <$> opBox ops "sig~" [c]
         (Nothing, Nothing) -> error "MaxGen.Lite.Expr.mspBody: node used before it was built"
 
 -- | Object name, arguments, and which node feeds which inlet. A constant

@@ -14,7 +14,8 @@ import MaxGen.Lite.Objects qualified as LO
 import MaxGen.Lite.Signal qualified as LS
 import MaxGen.Objects qualified as O
 import MaxGen.Signal qualified as S
-import System.Directory (createDirectoryIfMissing)
+import Data.List (sort)
+import System.Directory (createDirectoryIfMissing, listDirectory)
 import System.Exit (ExitCode (..))
 import System.Process (readProcessWithExitCode)
 import Test.Hspec
@@ -132,6 +133,11 @@ spec = describe "lite" $ do
       let file = "build/out/lite-readme/Block" <> show k <> ".hs"
       writeFile file (asLiteModule src)
       (code, _, err) <- readProcessWithExitCode "cabal" ["exec", "-v0", "--", "ghc", "-fno-code", "-Werror", file] ""
+      (code, err) `shouldBe` (ExitSuccess, "")
+  examples <- runIO (sort . filter (".hs" `T.isSuffixOf`) . map T.pack <$> listDirectory "examples/lite")
+  forM_ examples $ \f ->
+    it ("examples/lite/" <> T.unpack f <> " compiles with GHC") $ do
+      (code, _, err) <- readProcessWithExitCode "cabal" ["exec", "-v0", "--", "ghc", "-fno-code", "-Werror", "examples/lite/" <> T.unpack f] ""
       (code, err) `shouldBe` (ExitSuccess, "")
   it "has the typed library's port model for every object" $
     [(L.specName s, map (map show) (L.specIns s), map show (L.specOuts s)) | s <- LO.specs]

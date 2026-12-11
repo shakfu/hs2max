@@ -28,6 +28,7 @@ data St = St
   , stBoxes :: ![Box] -- newest first
   , stLines :: ![Patchline] -- newest first
   , stSlot :: !(Int, Int)
+  , stCords :: !(M.Map (BoxId, BoxId) Int) -- cords made between each pair
   }
 
 type Patch :: Type -> Type -> Type
@@ -38,7 +39,7 @@ newtype Patch s a = Patch (State St a)
 runPatch :: (forall s. Patch s a) -> (Patcher, a)
 runPatch p = case p of
   Patch m ->
-    let (a, st) = runState m (St 1 [] [] (0, 0))
+    let (a, st) = runState m (St 1 [] [] (0, 0) M.empty)
      in (Patcher (placePorts (stSlot st) (reverse (stBoxes st))) (reverse (stLines st)) defaultPatcherAttrs, a)
 
 -- | Put @inlet@ boxes in a row above the grid and @outlet@ boxes in a row
@@ -127,10 +128,9 @@ addBox mclass nIn nOut (w, h) txt attrs = Patch $ state $ \st ->
 -- | Add a cord. Max fans parallel cords between one pair apart by @order@.
 addLine :: (BoxId, Int) -> (BoxId, Int) -> Patch s ()
 addLine src@(s, _) dst@(d, _) = Patch $ do
-  ls <- gets stLines
-  let order = length [() | l <- ls, fst (lineSrc l) == s, fst (lineDst l) == d]
-      line = Patchline src dst (KM.fromList ["order" .= order])
-  modify' (\st -> st {stLines = line : stLines st})
+  order <- gets (M.findWithDefault 0 (s, d) . stCords)
+  let line = Patchline src dst (KM.fromList ["order" .= order])
+  modify' (\st -> st {stLines = line : stLines st, stCords = M.insert (s, d) (order + 1) (stCords st)})
 
 modifyBox :: BoxId -> (Box -> Box) -> Patch s ()
 modifyBox bid f = Patch $ modify' $ \st ->

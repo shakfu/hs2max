@@ -30,26 +30,52 @@ Smallest heap that compiles and runs each patch, from
 The compiler itself needs 2.5M. No case needs more than 4M, so 10M is 2.5
 times the largest. Heap use never limits these patches; compile time does.
 
-## Long `do` blocks compile in ~n^2.7 time
+## Long `do` blocks
 
-A `do` block of n binds compiles in roughly n^2.7 time. The cause is MicroHs,
-not maxgen-lite: a plain `IO` block of `b<k> <- pure (b<k-1> + k)` lines
-shows the same growth.
+The heap table above predates the fix below; its time column is stock MicroHs.
 
-`mhs -v` reports parse + typecheck/desugar + abstraction per module. Type
-checking is lazy and runs inside the abstraction timer, so the split below
-comes from a patched compiler that forces each phase first:
+With stock MicroHs a `do` block of n binds compiles in roughly n^2.7 time
+(500 boxes: 219 s). A plain `IO` block of `b<k> <- pure (b<k-1> + k)` lines
+shows the same growth, so the cause is MicroHs, not maxgen-lite.
 
-| `IO` binds | Typecheck (+ printing) | Desugar | Abstraction |
-|-|-|-|-|
-| 100 | 1906 ms | 614 ms | 26 ms |
-| 200 | 7642 ms | 4334 ms | 98 ms |
+A GHC-profiled build of MicroHs (`-prof`, 50 vs 300 binds) put the growth in
+desugaring; type checking allocation stayed flat. Two O(n^3) terms:
 
-Desugaring grows 7x when n doubles. A likely cause: at each bind the
-desugarer recomputes variable sets or substitutes over the rest of the block
-(`allVarsExpr` in `dsEqns`, `freeVars`/`substExp` in `eLet`). This is not
-confirmed by profiling.
+- `eLet` counts a variable's uses with `freeVars`, once per bind. `freeVars`
+  deletes each bound variable from the list below it, and that list holds
+  every global name used further down, so one call is O(n^2).
+- `substExp` renames a lambda that would capture. The desugared lambdas of
+  a `do` block seem to share the name `$q1` (read from `dsEqns`, not
+  traced), so substituting a bind's variable into
+  the rest renames each one. The fresh name was found by trying `a0, a1, ...`
+  against every variable of the body, and earlier renames had taken the low
+  numbers: 288M `Ident` comparisons at 600 binds, measured with the
+  `eLet` fix applied; in stock mhs the `eLet` cost hides it.
+
+`vendor/patches/microhs-do-block.patch` counts uses directly, stopping at 2,
+and takes one more than the largest `a<n>` in use. The patched compiler
+reaches a fixed point: compiled by itself or by stock mhs, it writes the same
+`generated/mhs.c`.
+
+| `IO` binds | Stock | Patched |
+|-|-|-|
+| 100 | 725 ms | 317 ms |
+| 200 | 4668 ms | 1121 ms |
+| 600 | 112240 ms | 10785 ms |
+
+maxgen-lite, `build/dist/maxgen-lite -r`, a line pair per box:
+
+| Boxes | One `do` block | Blocks of 50 |
+|-|-|-|
+| 50 | 0.8 s | |
+| 100 | 1.4 s | 1.1 s |
+| 200 | 3.9 s | |
+| 500 | 22.9 s | 3.5 s |
+| 1000 | 101.9 s | 6.9 s |
+
+The rest is O(n^2): `dsCase` and `dsEqns` collect every variable of the
+remaining block (`allVarsExpr`, `allVarsBind`) to pick fresh names, at each
+nested case. Removing that needs a name supply threaded through the
+desugarer, which is an upstream design change.
 
 Upstream report: [issues/microhs-do-block-desugar.md](issues/microhs-do-block-desugar.md).
-Until it is fixed upstream, split long patches into functions of about 50
-binds each. That turns 219 s into 5.2 s for 500 boxes.

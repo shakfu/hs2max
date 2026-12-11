@@ -1,5 +1,6 @@
 # Build the maxgen-lite binary (make dist-lite) for each platform, check it
-# with scripts/dist_lite_report.py, and upload a .tar.gz with its licenses.
+# with scripts/dist_lite_report.py, build examples/lite with it, and upload
+# a .tar.gz with its licenses.
 # Called by ci.yml and release-lite.yml.
 name: dist-lite
 
@@ -27,7 +28,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: make dist-lite DIST_CFLAGS="${{ matrix.cflags }}"
+      - run: make dist-lite examples-lite DIST_CFLAGS="${{ matrix.cflags }}"
       - name: Package
         run: |
           d=maxgen-lite-${{ matrix.name }}

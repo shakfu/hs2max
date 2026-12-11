@@ -1,6 +1,6 @@
-# MicroHs: a long `do` block compiles in near-cubic time, mostly in desugaring
+# MicroHs: a long `do` block compiles in O(n^3) time, in desugaring
 
-Upstream: MicroHs (https://github.com/augustss/MicroHs). Draft, not filed.
+Upstream: filed as https://github.com/augustss/MicroHs/issues/588.
 
 Version: MicroHs 0.17.8.0, commit `36905b932e77650309fefd09f3b1caef0e43316b`,
 macOS arm64.
@@ -29,29 +29,55 @@ sh gen.sh 200 && mhs -v Do200.hs -oDo200
 | 200 | 4462 ms (25 + 0 + 4437) | 6.5x |
 | 400 | 33430 ms (51 + 0 + 33379) | 7.5x |
 
-The middle number is 0 because `typeCheck` and `desugar` are lazy. Their
-work runs when `compileToCombinators` forces the module, so the abstraction
-time includes them. Forcing each phase first in `compileModuleP` gives this
-split. It forces typechecking with `length (showTModule showEDefs tmdl)` and
-desugaring with `rnf dmdl`:
+## Cause
 
-| Binds | Typecheck (includes printing) | Desugar | Abstraction |
-|-|-|-|-|
-| 100 | 1906 ms | 614 ms | 26 ms |
-| 200 | 7642 ms | 4334 ms | 98 ms |
+Found with a GHC-profiled build (`-prof -fprof-auto`), comparing 50, 300 and
+600 binds. Type checking allocation stays flat; desugaring holds the growth.
+Two terms are O(n^3). The percentages below are of the whole run, which
+also compiles about 125 base modules.
 
-Desugaring grows 7x when n doubles. Abstraction stays small.
+1. `eLet` (`src/MicroHs/Desugar.hs`) decides between dropping, substituting
+   and binding with `filter (== i) (freeVars b)`. `freeVars` deletes each
+   bound variable from the list of free variables below it. In a `do` block
+   that list holds every global name used further down (`>>=`, dictionaries,
+   `pure`), so one call on the rest of the block is O(n^2). `eLet` runs once
+   per bind. At 300 binds: 54M `deleteAllBy` calls, 38% of allocation.
 
-## Suspected cause
+2. `substExp` (`src/MicroHs/Exp.hs`) renames a lambda that would capture.
+   Each bind's lambda seems to be desugared as `\$q1 -> ...`: `dsEqns` picks
+   `newVars "$q"` against the source, which has no `$q` names. This is read
+   from the code; the profile confirms the renames, not the name.
+   Substituting a bind variable (`b5 := $q1`) into the rest then renames
+   every inner lambda. The new name comes from trying `a0, a1, ...` against
+   all variables of the body, and the earlier renames have taken the low
+   numbers. At 600 binds, with fix 1 applied: 8655 renames, 288M `Ident`
+   comparisons, 29% of time. In stock mhs the `eLet` cost hides this one.
 
-This is not confirmed by profiling. In the desugarer, each bind's lambda
-seems to recompute variable sets over the rest of the block, or to
-substitute into it. Candidates: `allVarsExpr` in `dsEqns`, and
-`freeVars`/`substExp` in `eLet` (`src/MicroHs/Desugar.hs`). The comment on
-`newVars` records an earlier fix for the same kind of quadratic in `dsBinds`.
+## Suggested fix
+
+The patch maxgen applies, `vendor/patches/microhs-do-block.patch`:
+
+1. Count the free occurrences of `i` directly, stopping at 2.
+2. Take one more than the largest `a<n>` among the variables of the body and
+   the substituted expression.
+
+The patched compiler reaches a fixed point: compiled by itself or by stock
+mhs, it writes the same `generated/mhs.c`. Result, `importing done` times:
+
+| Binds | Stock | Patched |
+|-|-|-|
+| 100 | 725 ms | 317 ms |
+| 200 | 4668 ms | 1121 ms |
+| 600 | 112240 ms | 10785 ms |
+
+The stock times here are from a later run than the table under
+Measurements, on the same machine.
+
+The rest is O(n^2): `dsCase` and `dsEqns` collect all variables of the
+remaining block (`allVarsExpr`, `allVarsBind`) to pick fresh names, at each
+nested case. A name supply threaded through desugaring would remove it.
 
 ## Impact
 
 maxgen-lite users write a patch as one `do` block, one bind per box. A
-500-box patch takes 219 s to compile. Split into functions of 50 binds, it
-takes 5.2 s.
+500-box patch takes 219 s to compile; with the patch, 22.9 s.

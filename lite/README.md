@@ -29,6 +29,8 @@ main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
 
 `OverloadedStrings` is needed under GHC for string arguments such as `O.print ["out"]`. MicroHs turns it on always.
 
+More programs are in [examples/lite](../examples/lite/README.md).
+
 ## maxgen-lite and maxgen
 
 [maxgen](../README.md) checks cords at compile time with type-level ports. maxgen-lite keeps each box's ports in a value and checks cords when `build` runs. The [maxgen README](../README.md#maxgen-lite) compares the two and shows the same patch in each.
@@ -46,7 +48,7 @@ The Linux binaries are static. The macOS binary is not signed. macOS blocks it w
 
 ### From source
 
-MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The maxgen Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install maxgen-lite for your own programs:
+MicroHs is vendored in `vendor/MicroHs`, at the commit in `vendor/MicroHs.ref`, with the patches in `vendor/patches`. `ghc-compat` is vendored in `vendor/ghc-compat`, at the version in `vendor/ghc-compat.version`. The maxgen Makefile builds it on first use, so `make test-mhs` needs only a C compiler. To install maxgen-lite for your own programs:
 
 ```text
 make -C vendor/MicroHs install     # mhs, mcabal, mhs-lsp in ~/.mcabal/bin
@@ -158,14 +160,15 @@ This module is a port of maxgen's `MaxGen.Signal`. maxgen's simulator and Max pr
 
 ## Large patches
 
-MicroHs compiles a long `do` block slowly. Compile time grows close to n^3 in the number of binds:
+MicroHs compiles a long `do` block slowly. Compile time grows close to n^2 in the number of binds:
 
-| Boxes in one `do` block | Compile time |
-|-|-|
-| 100 | 2.8 s |
-| 500 | 219 s |
+| Boxes | One `do` block | Blocks of 50 |
+|-|-|-|
+| 100 | 1.4 s | 1.1 s |
+| 500 | 22.9 s | 3.5 s |
+| 1000 | 102 s | 6.9 s |
 
-Keep each `do` block to 50 boxes or fewer. Split into blocks of 50, 500 boxes compile in 5.2 s. Each function takes the box to wire from and returns its last box:
+Keep each `do` block to about 100 boxes. Each function takes the box to wire from and returns its last box:
 
 ```haskell
 section :: Node s -> Patch s (Node s)
@@ -184,7 +187,7 @@ patch = do
   end ~> out'
 ```
 
-The playground uses the same compiler and has the same limit. The measurements are in [docs/dev/native-lite-heap.md](../docs/dev/native-lite-heap.md); the upstream report is [docs/dev/issues/microhs-do-block-desugar.md](../docs/dev/issues/microhs-do-block-desugar.md).
+The playground uses the same compiler and has the same limit. Stock MicroHs grows close to n^3 (500 boxes: 219 s); maxgen's MicroHs carries a fix (`vendor/patches/microhs-do-block.patch`). The measurements are in [docs/dev/native-lite-heap.md](../docs/dev/native-lite-heap.md); the upstream report is [docs/dev/issues/microhs-do-block-desugar.md](../docs/dev/issues/microhs-do-block-desugar.md).
 
 ## Layout
 

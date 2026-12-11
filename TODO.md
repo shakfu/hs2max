@@ -8,7 +8,7 @@
 
 - `feedbackN 0` and `delay (-1)` fail at runtime. A type-level `Nat` would reject them at compile time, at the cost of `@n` syntax.
 
-- Building a graph of n distinct nodes still grows faster than linear: 1000 terms take 1.8 s, 2000 take 4.9 s. Not profiled; `genCode` and `mspBody` look nodes up by id in lists, a likely cause. Compiling such a source in MicroHs is slower again (30 s for 2000 terms).
+- Compiling a 2000-term signal source with MicroHs takes 30 s. Not profiled.
 
 ## Coverage
 
@@ -22,7 +22,7 @@
 
 ## Tooling
 
-- File `docs/dev/issues/microhs-do-block-desugar.md` upstream: a `do` block compiles in near-cubic time (500 boxes: 219 s).
+- Drop `vendor/patches/microhs-do-block.patch` once a vendored MicroHs has the fix (https://github.com/augustss/MicroHs/issues/588).
 
 - File `docs/dev/issues/microhs-embedded-config-warning.md` upstream. Until fixed, `lite/dist/LiteMain.hs` passes `-q`.
 

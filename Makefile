@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite dist-lite web test-web serve-web probe probe-fixture gen
+.PHONY: build test test-mhs demo demo-lite examples-lite dist-lite web test-web serve-web probe probe-fixture gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -18,8 +18,12 @@ demo:
 MICROHS := $(CURDIR)/vendor/MicroHs
 MHS := $(MICROHS)/bin/mhs
 RUNMHS := MHSDIR="$(MICROHS)" "$(MHS)"
+DIST := $(CURDIR)/build/dist
 
-$(MHS):
+# MicroHs's own bin/mhs rule ignores generated/mhs.c, so a regenerated
+# file (scripts/vendor.sh) would leave a stale mhs.
+$(MHS): $(MICROHS)/generated/mhs.c
+	rm -f "$(MHS)"
 	$(MAKE) -C "$(MICROHS)"
 
 # Run the lite tests under MicroHs; the scope escape must not compile.
@@ -31,6 +35,17 @@ test-mhs: $(MHS)
 demo-lite: $(MHS)
 	mkdir -p build/out
 	$(RUNMHS) -C -ilite/src lite/app/Demo.hs -r
+
+# Build each examples/lite patch into build/out/examples-lite with the
+# maxgen-lite binary: build/dist/maxgen-lite by default, or a release binary
+# with LITE=path/to/maxgen-lite.
+LITE ?= $(DIST)/maxgen-lite
+
+examples-lite: $(LITE)
+	mkdir -p build/out/examples-lite
+	for f in examples/lite/*.hs; do \
+	  (cd build/out/examples-lite && "$(abspath $(LITE))" -r "$(CURDIR)/$$f") || exit 1; \
+	done
 
 # An installed mhs and mcabal in build/mcabal, not ~/.mcabal. mcabal needs
 # ghc-compat for every package; it is vendored too.
@@ -62,17 +77,20 @@ web: $(MCABAL)/bin/mcabal
 # 50M cells (800 MB, all touched); 10M fits a 1000-box patch 2.5 times over.
 # DIST_CFLAGS adds cc flags: -static for a Linux binary that does not depend
 # on the glibc version, -arch arm64 -arch x86_64 for a universal macOS one.
-DIST := $(CURDIR)/build/dist
+# The binary is rebuilt when its sources change, not when DIST_CFLAGS does.
 DIST_CFLAGS ?=
+DIST_SRC := $(shell find lite/src lite/dist -name '*.hs') $(wildcard $(MICROHS)/src/MicroHs/*.hs) $(MICROHS)/generated/mhs.c
 
-dist-lite: $(MCABAL)/bin/mcabal
+dist-lite: $(DIST)/maxgen-lite
+	python3 -I scripts/dist_lite_report.py "$(DIST)/maxgen-lite" lite/app/Demo.hs
+
+$(DIST)/maxgen-lite: $(MCABAL)/bin/mcabal $(DIST_SRC)
 	cd lite && $(MCENV) mcabal install
 	mkdir -p "$(DIST)"
 	cd "$(MICROHS)" && $(MCENV) mhs -z -i -imhs -isrc -i"$(CURDIR)/lite/dist" LiteMain --embed-packages base:ghc-compat:maxgen-lite -o"$(DIST)/maxgen-lite.c"
 	# -include: the generated FFI code calls waitpid without <sys/wait.h>
 	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/maxgen-lite.c" -lm $(DIST_CFLAGS) -o "$(DIST)/maxgen-lite"
 	rm "$(DIST)/maxgen-lite.c"
-	python3 -I scripts/dist_lite_report.py "$(DIST)/maxgen-lite" lite/app/Demo.hs
 
 # Build each example of the playground with the browser compiler (Node).
 test-web:

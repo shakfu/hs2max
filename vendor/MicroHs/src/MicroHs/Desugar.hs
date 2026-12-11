@@ -557,12 +557,28 @@ eLet i e b =
     case b of
       Var j | i == j -> e
       _ ->
-        case filter (== i) (freeVars b) of
-          []  -> b                -- no occurences, no need to bind
+        case occurrences i b of
+          0 -> b                  -- no occurences, no need to bind
           -- The single use substitution is essential for performance.
-          [_] -> substExp i e b   -- single occurrence, substitute  XXX could be worse if under lambda,
+          1 -> substExp i e b     -- single occurrence, substitute  XXX could be worse if under lambda,
                                   -- see the note on Z in MicroHs.Abstract
-          _   -> App (Lam i b) e  -- just use a beta redex
+          _ -> App (Lam i b) e    -- just use a beta redex
+
+-- The free occurrences of i in an expression, counted up to 2.
+-- freeVars would do, but it deletes each bound variable from the list of
+-- free variables below it, which is quadratic in the nesting depth, and
+-- eLet runs once per binding: a do block of n binds took O(n^3).
+occurrences :: Ident -> Exp -> Int
+occurrences i = go 0
+  where
+    go n ae
+      | n >= 2 = n
+      | otherwise =
+          case ae of
+            Var j -> if i == j then n + 1 else n
+            App f a -> go (go n f) a
+            Lam j e -> if i == j then n else go n e
+            Lit _ -> n
 
 -- Change from x to y inside e.
 substAlpha :: Ident -> Exp -> Exp -> Exp

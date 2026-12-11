@@ -55,7 +55,7 @@ module MaxGen.Lite.Core
   , strs
   ) where
 
-import Data.List (foldl')
+import Data.List (foldl', groupBy, sortOn)
 import Data.String (IsString (..))
 import MaxGen.Lite.Json
 import Numeric (showFFloat)
@@ -156,7 +156,7 @@ data Box = Box
   }
 
 -- | Source, destination, order.
-data Line = Line (Int, Int) (Int, Int) Int
+data Line = Line (Int, Int) (Int, Int)
 
 data St = St
   { stNext :: Int
@@ -198,11 +198,16 @@ addBox cls nIn nOut (w, h) txt attrs = Patch $ \st ->
       box = Box bid cls nIn nOut x y w h txt attrs
    in (bid, st {stNext = bid + 1, stBoxes = box : stBoxes st, stSlot = slot'})
 
--- | Max fans parallel cords between one pair apart by @order@.
 addLine :: (Int, Int) -> (Int, Int) -> Patch s ()
-addLine src@(s, _) dst@(d, _) = modify $ \st ->
-  let order = length [() | Line (s', _) (d', _) _ <- stLines st, s' == s, d' == d]
-   in st {stLines = Line src dst order : stLines st}
+addLine src dst = modify (\st -> st {stLines = Line src dst : stLines st})
+
+-- | Each cord's @order@: its index among the cords between the same two
+-- boxes, oldest first. Max fans such cords apart by it.
+lineOrders :: [Line] -> [Int]
+lineOrders ls = map snd (sortOn fst numbered)
+  where
+    tagged = sortOn fst [((s, d), i) | (i, Line (s, _) (d, _)) <- zip [0 :: Int ..] ls]
+    numbered = concat [zip (map snd g) [0 ..] | g <- groupBy (\a b -> fst a == fst b) tagged]
 
 -- * Building
 
@@ -466,9 +471,11 @@ placePorts (col, row) bs = map place bs
     gridRows = fromIntegral (if col == 0 then row else row + 1)
     top = if hasInlets then rowStep else 0
     xs k = zip [boxId b | b <- bs, boxClass b == k] [pad + 3 * pad * i | i <- [0 ..]]
+    inXs = xs "inlet"
+    outXs = xs "outlet"
     place b
-      | Just x <- lookup (boxId b) (xs "inlet") = b {boxX = x, boxY = pad}
-      | Just x <- lookup (boxId b) (xs "outlet") = b {boxX = x, boxY = pad + top + rowStep * gridRows}
+      | Just x <- lookup (boxId b) inXs = b {boxX = x, boxY = pad}
+      | Just x <- lookup (boxId b) outXs = b {boxX = x, boxY = pad + top + rowStep * gridRows}
       | otherwise = b {boxY = boxY b + top}
 
 -- * JSON
@@ -478,9 +485,11 @@ patcherJson st =
   JObj $
     merge
       [ ("boxes", JArr (map boxJson (placePorts (stSlot st) (reverse (stBoxes st)))))
-      , ("lines", JArr (map lineJson (reverse (stLines st))))
+      , ("lines", JArr (zipWith lineJson ls (lineOrders ls)))
       ]
       defaultPatcherAttrs
+  where
+    ls = reverse (stLines st)
 
 boxJson :: Box -> Json
 boxJson b =
@@ -495,8 +504,8 @@ boxJson b =
       ]
         ++ maybe [] (\t -> [("text", JStr t)]) (boxText b)
 
-lineJson :: Line -> Json
-lineJson (Line (s, si) (d, di) order) =
+lineJson :: Line -> Int -> Json
+lineJson (Line (s, si) (d, di)) order =
   JObj
     [ ( "patchline"
       , JObj

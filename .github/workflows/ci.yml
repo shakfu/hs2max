@@ -34,6 +34,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: make test-mhs demo-lite
 
-  # The release binaries, built and checked on every push.
+  # The release binaries, built, checked and run on examples/lite on every push.
   dist-lite:
     uses: ./.github/workflows/dist-lite.yml
