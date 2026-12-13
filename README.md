@@ -14,7 +14,10 @@ There are two implementations. They share the 873 objects and the signal compile
 | Simulator | no | yes |
 | Guide | [lite/README.md](lite/README.md) | this file |
 
-Start with hs2max-lite. It needs no Haskell toolchain, and its errors have the same text as hs2max's. It provides an integrated MicroHs compiler in two forms: a native binary (`make dist-lite`) and a WebAssembly build that runs the [browser playground](https://shakfu.github.io/hs2max/).
+Start with hs2max-lite. Its errors have the same text as hs2max's. It comes in two forms:
+
+- `hs2max-lite`, a single executable: the MicroHs compiler, its `base` library and the hs2max-lite library. `hs2max-lite Synth.hs` compiles `Synth.hs` and runs it, and the program writes the `.maxpat`. With no file, it starts a [REPL](lite/README.md#repl) with hs2max-lite imported. It needs no C compiler, Haskell toolchain or other files. Download a [release](lite/README.md#install), or build it with `make hs2max-lite`.
+- The [browser playground](https://shakfu.github.io/hs2max/): the same compiler as WebAssembly.
 
 Use hs2max if you already work with GHC, or need what it adds: errors at compile time, the signal simulator, and py2max validation, preview and Max for Live devices.
 
@@ -39,11 +42,11 @@ synth = do
   voice ~> inl 1 speakers
 
 main :: IO ()
-main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
+main = writePatch "synth.maxpat" synth
 ```
 
 ```text
-hs2max-lite -r Synth.hs    # writes synth.maxpat
+hs2max-lite Synth.hs    # writes synth.maxpat
 ```
 
 [lite/README.md](lite/README.md) covers install, boxes, subpatchers and signal expressions. [examples/lite](examples/lite/README.md) has five more programs.
@@ -367,6 +370,8 @@ make serve-web  # open http://localhost:8000
 ```sh
 make test   # includes must-not-compile cases (test/fail), py2max agreement, lite-spec
 make test-mhs   # lite-spec under the vendored MicroHs
+make hs2max-lite  # writes build/dist/hs2max-lite
+make check-lite   # checks build/dist/hs2max-lite runs alone; reports size and timings
 make demo-lite  # writes build/out/lite-synth.maxpat with MicroHs
 make test-web   # builds each playground example with the wasm compiler (Node)
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max

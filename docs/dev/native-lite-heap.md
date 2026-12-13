@@ -1,13 +1,13 @@
 # dist-lite: heap size and compile-time scaling
 
 Measured 2026-12-11 on macOS arm64, MicroHs 0.17.8.0 (`vendor/MicroHs.ref`),
-with `build/dist/hs2max-lite` from `make dist-lite`.
+with `build/dist/hs2max-lite` from `make hs2max-lite`.
 
 ## Heap: 10M cells
 
 MicroHs defaults to 50M cells (`HEAP_CELLS`, `src/runtime/eval.c`). The
 runtime touches every cell, so each run's peak RSS is about 800 MB.
-`make dist-lite` sets `-DHEAP_CELLS=10000000`. On the demo, peak RSS falls
+`make hs2max-lite` sets `-DHEAP_CELLS=10000000`. On the demo, peak RSS falls
 from 796 MiB to 181 MiB and the time rises from 723 ms to 770 ms.
 `+RTS -H<cells> -RTS` overrides the default.
 

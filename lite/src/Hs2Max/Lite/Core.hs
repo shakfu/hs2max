@@ -21,6 +21,7 @@ module Hs2Max.Lite.Core
   , MaxPat (..)
   , build
   , writeMaxPat
+  , writePatch
   , Atom (..)
   , Attr
   , obj
@@ -59,6 +60,8 @@ import Data.List (foldl', groupBy, sortOn)
 import Data.String (IsString (..))
 import Hs2Max.Lite.Json
 import Numeric (showFFloat)
+import System.Exit (exitFailure)
+import System.IO (hPutStrLn, stderr)
 
 -- | Message kinds, after py2max's @porttypes@. 'MAny' means unknown.
 data Msg = Signal | Bang | MInt | MFloat | MList | MAny
@@ -223,6 +226,10 @@ build p = case runPatch p of
 
 writeMaxPat :: FilePath -> MaxPat -> IO ()
 writeMaxPat path (MaxPat j) = writeFile path (encode j)
+
+-- | Write the patch to @path@, or print its errors to stderr and exit 1.
+writePatch :: FilePath -> (forall s. Patch s ()) -> IO ()
+writePatch path p = either (\es -> mapM_ (hPutStrLn stderr) es >> exitFailure) (writeMaxPat path) (build p)
 
 -- | A constructor's port model, read by running it with no arguments.
 specOf :: (forall s. [a] -> Patch s (Node s)) -> Spec

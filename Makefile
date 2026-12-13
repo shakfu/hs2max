@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite examples-lite dist-lite web test-web serve-web probe probe-fixture probe-vectors gen
+.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-web serve-web probe probe-fixture probe-vectors gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -44,7 +44,7 @@ LITE ?= $(DIST)/hs2max-lite
 examples-lite: $(LITE)
 	mkdir -p build/out/examples-lite
 	for f in examples/lite/*.hs; do \
-	  (cd build/out/examples-lite && "$(abspath $(LITE))" -r "$(CURDIR)/$$f") || exit 1; \
+	  (cd build/out/examples-lite && "$(abspath $(LITE))" "$(CURDIR)/$$f") || exit 1; \
 	done
 
 # An installed mhs and mcabal in build/mcabal, not ~/.mcabal. mcabal needs
@@ -72,8 +72,7 @@ web: $(MCABAL)/bin/mcabal
 	cp -R lite/web/index.html lite/web/vendor "$(WEB)/"
 
 # build/dist/hs2max-lite: the MicroHs compiler with hs2max-lite embedded
-# (lite/dist/LiteMain.hs), then a report of its size, linked libraries and
-# timings. `hs2max-lite -r Patch.hs` needs no C compiler. The default heap is
+# (lite/dist/LiteMain.hs). `hs2max-lite Patch.hs` needs no C compiler. The default heap is
 # 50M cells (800 MB, all touched); 10M fits a 1000-box patch 2.5 times over.
 # DIST_CFLAGS adds cc flags: -static for a Linux binary that does not depend
 # on the glibc version, -arch arm64 -arch x86_64 for a universal macOS one.
@@ -81,7 +80,11 @@ web: $(MCABAL)/bin/mcabal
 DIST_CFLAGS ?=
 DIST_SRC := $(shell find lite/src lite/dist -name '*.hs') $(wildcard $(MICROHS)/src/MicroHs/*.hs) $(MICROHS)/generated/mhs.c
 
-dist-lite: $(DIST)/hs2max-lite
+hs2max-lite: $(DIST)/hs2max-lite
+
+# Check build/dist/hs2max-lite runs without other files, and report its size,
+# linked libraries and timings on lite/app/Demo.hs.
+check-lite: $(DIST)/hs2max-lite
 	python3 -I scripts/dist_lite_report.py "$(DIST)/hs2max-lite" lite/app/Demo.hs
 
 $(DIST)/hs2max-lite: $(MCABAL)/bin/mcabal $(DIST_SRC)

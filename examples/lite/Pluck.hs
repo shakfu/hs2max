@@ -2,13 +2,12 @@
 -- through a d-sample delay, averaged with the previous sample so the tone
 -- decays; its pitch is about samplerate / (d + 0.5). The loop is gen only.
 --
--- Run: hs2max-lite -r Pluck.hs   (writes Pluck.maxpat)
-module Main (main) where
+-- Run: hs2max-lite Pluck.hs   (writes Pluck.maxpat)
+module Pluck where
 
 import Hs2Max.Lite
 import qualified Hs2Max.Lite.Objects as O
 import qualified Hs2Max.Lite.Signal as S
-import System.Exit (exitFailure)
 
 string :: Int -> Sig -> Sig
 string d excite = S.feedbackN d (\y -> excite + (y + S.delay 1 y) * 0.498)
@@ -26,4 +25,4 @@ patch = do
   out 1 strings ~> inl 1 speakers
 
 main :: IO ()
-main = either (\es -> mapM_ putStrLn es >> exitFailure) (writeMaxPat "Pluck.maxpat") (build patch)
+main = writePatch "Pluck.maxpat" patch

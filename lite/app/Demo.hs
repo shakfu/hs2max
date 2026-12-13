@@ -6,7 +6,6 @@ module Main (main) where
 import Hs2Max.Lite
 import qualified Hs2Max.Lite.Objects as O
 import qualified Hs2Max.Lite.Signal as S
-import System.Exit (exitFailure)
 
 -- Two detuned oscillators, soft-clipped. Usable in either backend.
 voice :: Sig -> Sig
@@ -28,6 +27,4 @@ synth = do
   right ~> inl 1 speakers
 
 main :: IO ()
-main = case build synth of
-  Left errs -> mapM_ putStrLn errs >> exitFailure
-  Right mp -> writeMaxPat "build/out/lite-synth.maxpat" mp
+main = writePatch "build/out/lite-synth.maxpat" synth

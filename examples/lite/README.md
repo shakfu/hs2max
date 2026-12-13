@@ -3,12 +3,13 @@
 Each file is a whole program that writes `<Name>.maxpat` to the current directory. Run one with the [release binary](../../lite/README.md#install):
 
 ```text
-hs2max-lite -r Pluck.hs
+hs2max-lite Pluck.hs
+hs2max-lite -i Pluck.hs                     # REPL with Pluck's definitions; see lite/README.md#repl
 make examples-lite                          # all of them, into build/out/examples-lite
 make examples-lite LITE=path/to/hs2max-lite # the same, with a release binary
 ```
 
-`make examples-lite` uses `build/dist/hs2max-lite`, built by `make dist-lite` when its sources change.
+`make examples-lite` uses `build/dist/hs2max-lite`, built by `make hs2max-lite` when its sources change.
 
 | File | Shows |
 |-|-|

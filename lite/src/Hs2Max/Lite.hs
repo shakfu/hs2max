@@ -26,6 +26,7 @@ module Hs2Max.Lite
   , MaxPat (..)
   , build
   , writeMaxPat
+  , writePatch
   , Atom (..)
   , Attr
   , obj

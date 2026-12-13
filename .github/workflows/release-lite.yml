@@ -35,4 +35,4 @@ jobs:
           cat SHA256SUMS
           gh release create "$TAG" ./*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" \
             --title "hs2max-lite ${TAG#lite-v}" \
-            --notes "hs2max-lite ${TAG#lite-v}: the MicroHs compiler with hs2max-lite embedded. Run \`hs2max-lite -r Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."
+            --notes "hs2max-lite ${TAG#lite-v}: the MicroHs compiler with hs2max-lite embedded. Run \`hs2max-lite Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."

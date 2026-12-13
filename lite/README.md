@@ -2,6 +2,8 @@
 
 Max/MSP patch generation in plain Haskell. It compiles under [MicroHs](https://github.com/augustss/MicroHs), which needs only a C compiler, and under GHC.
 
+`hs2max-lite` names two things: this library, and an executable that bundles it with the MicroHs compiler and its `base` library. `hs2max-lite Synth.hs` compiles `Synth.hs` and runs its `main`, which writes the `.maxpat`. The executable needs no C compiler, Haskell toolchain or other files. See [Install](#install).
+
 ```haskell
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -24,8 +26,10 @@ synth = do
   osc ~> inl 1 out'
 
 main :: IO ()
-main = either (mapM_ putStrLn) (writeMaxPat "synth.maxpat") (build synth)
+main = writePatch "synth.maxpat" synth
 ```
+
+`writePatch` writes the file, or prints every error `build` found and exits 1. `build` and `writeMaxPat` do the two steps separately.
 
 `OverloadedStrings` is needed under GHC for string arguments such as `O.print ["out"]`. MicroHs turns it on always.
 
@@ -37,14 +41,14 @@ More programs are in [examples/lite](../examples/lite/README.md).
 
 ## Install
 
-The release binary is the MicroHs compiler with hs2max-lite embedded. It needs no C compiler or Haskell toolchain. Each `lite-v*` release has an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
+Each `lite-v*` release has the `hs2max-lite` executable in an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
 
 ```text
 curl -L https://github.com/shakfu/hs2max/releases/download/lite-vX.Y.Z/hs2max-lite-macos-universal.tar.gz | tar xz
-./hs2max-lite-macos-universal/hs2max-lite -r Synth.hs
+./hs2max-lite-macos-universal/hs2max-lite Synth.hs
 ```
 
-The Linux binaries are static. The macOS binary is not signed. macOS blocks it when a browser downloaded it; `curl` does not mark it, or run `xattr -d com.apple.quarantine hs2max-lite`. `make dist-lite` builds the binary for this machine.
+The Linux binaries are static. The macOS binary is not signed. macOS blocks it when a browser downloaded it; `curl` does not mark it, or run `xattr -d com.apple.quarantine hs2max-lite`. `make hs2max-lite` builds it for this machine, as `build/dist/hs2max-lite`.
 
 ### From source
 
@@ -60,6 +64,18 @@ mhs Synth.hs -r
 `mcabal` needs `ghc-compat` for every package. `scripts/vendor.sh [MICROHS_REF [GHC_COMPAT_VERSION]]` replaces both vendored copies.
 
 GHC: `cabal build hs2max-lite` from the hs2max root.
+
+## REPL
+
+`hs2max-lite` with no file starts the MicroHs REPL with `Hs2Max.Lite`, `Hs2Max.Lite.Objects as O` and `Hs2Max.Lite.Signal as S` imported. A definition entered there can be written at once:
+
+```text
+$ hs2max-lite
+mhs> synth = do { t <- O.toggle []; m <- O.metro [250]; t ~> m }
+mhs> writePatch "synth.maxpat" synth
+```
+
+`hs2max-lite -i Synth.hs` (or `--interactive`) also imports `Synth.hs`. Edit the file, then `:reload` and `writePatch` again. The REPL imports a file only if its module name matches the file name, so the examples use `module Pluck where`, not `module Main`. `hs2max-lite Pluck.hs` still runs its `main`. `:help` lists the REPL commands. `hs2max-lite --help` lists the options.
 
 ## What `build` checks
 

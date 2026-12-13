@@ -2,7 +2,7 @@
 
 Usage: python3 -I scripts/heap_scale.py BINARY WORKDIR
 
-BINARY is build/dist/hs2max-lite (make dist-lite). Results and the heap
+BINARY is build/dist/hs2max-lite (make hs2max-lite). Results and the heap
 choice they support: docs/dev/native-lite-heap.md.
 """
 import os, subprocess, sys, time
@@ -56,7 +56,7 @@ def signal(n):  # one gen~ box whose expression has n cycle terms
 def ok(src, cells):
     open(os.path.join(work, "Main.hs"), "w").write(src)
     t = time.perf_counter()
-    p = subprocess.run([binary, "+RTS", f"-H{cells}", "-RTS", "-r", "Main.hs"], cwd=work, capture_output=True, text=True)
+    p = subprocess.run([binary, "+RTS", f"-H{cells}", "-RTS", "Main.hs"], cwd=work, capture_output=True, text=True)
     dt = time.perf_counter() - t
     if p.returncode != 0 and "heap exhausted" not in p.stderr + p.stdout:
         sys.exit(f"unexpected failure:\n{p.stdout}{p.stderr}")

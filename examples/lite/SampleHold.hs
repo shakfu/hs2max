@@ -2,13 +2,12 @@
 -- wraps, scaled to MIDI notes 48 to 72, and played by a sine. The hold is
 -- a loop that keeps its value until the next wrap, so gen only.
 --
--- Run: hs2max-lite -r SampleHold.hs   (writes SampleHold.maxpat)
-module Main (main) where
+-- Run: hs2max-lite SampleHold.hs   (writes SampleHold.maxpat)
+module SampleHold where
 
 import Hs2Max.Lite
 import qualified Hs2Max.Lite.Objects as O
 import qualified Hs2Max.Lite.Signal as S
-import System.Exit (exitFailure)
 
 -- | @x@ where @trig@ is not 0, else the value held one sample earlier.
 hold :: Sig -> Sig -> Sig
@@ -32,4 +31,4 @@ patch = do
   comment "notes per second"
 
 main :: IO ()
-main = either (\es -> mapM_ putStrLn es >> exitFailure) (writeMaxPat "SampleHold.maxpat") (build patch)
+main = writePatch "SampleHold.maxpat" patch

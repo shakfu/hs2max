@@ -2,12 +2,11 @@
 -- and 8, snare on 4 and 12, hi-hat on every even step. trigger fans the
 -- step out right to left; select bangs once per matching step.
 --
--- Run: hs2max-lite -r Sequencer.hs   (writes Sequencer.maxpat)
-module Main (main) where
+-- Run: hs2max-lite Sequencer.hs   (writes Sequencer.maxpat)
+module Sequencer where
 
 import Hs2Max.Lite
 import qualified Hs2Max.Lite.Objects as O
-import System.Exit (exitFailure)
 
 -- | Steps that bang a General MIDI drum note into @notes@.
 hits :: Source p => [Atom] -> String -> p s -> Node s -> Patch s ()
@@ -34,4 +33,4 @@ patch = do
   out 1 notes ~> inl 1 midi
 
 main :: IO ()
-main = either (\es -> mapM_ putStrLn es >> exitFailure) (writeMaxPat "Sequencer.maxpat") (build patch)
+main = writePatch "Sequencer.maxpat" patch
