@@ -325,7 +325,11 @@ const getCode = () => ace_ ? ace_.getValue() : fallback.value;
 const setCode = s => { if (ace_) ace_.setValue(s, -1); else fallback.value = s; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const KEY = 'hs2max-lite-playground';
-function remember() { try { localStorage.setItem(KEY, JSON.stringify({ ex: $('example').value, code: getCode() })); } catch (e) {} }
+// Only edited code is saved: a saved copy of an example would hide its later versions.
+function remember() {
+  const ex = $('example').value, code = getCode();
+  try { localStorage.setItem(KEY, JSON.stringify(code === EXAMPLES[ex] ? { ex } : { ex, code })); } catch (e) {}
+}
 let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 if (saved && EXAMPLES[saved.ex]) $('example').value = saved.ex;
 
