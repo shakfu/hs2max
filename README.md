@@ -1,6 +1,8 @@
 # hs2max
 
-Max/MSP patch generation in Haskell. A patch is a program: each box is a value, `~>` draws a patchline, and signal expressions compile to a `gen~` codebox or an MSP subpatcher. Bad patchlines are reported before Max opens the patch.
+hs2max provides for functional and strongly-typed Max/MSP patch generation in Haskell. A patch is a program: each box is a value, `~>` draws a patchline, and signal expressions compile to a gen~ codebox or an MSP subpatcher. Broken patchlines are reported before Max opens the patch.
+
+One its coolest features is the [online playground](https://shakfu.github.io/hs2max/) which provide a way to edit, generate, visualize and listen to Max patches compiled by hs2max-lite -- all made possible by MicroHs being compileablie to WebAssembly.
 
 There are two implementations. They share the 873 objects and the signal compiler, and write the same JSON for the same patch.
 
