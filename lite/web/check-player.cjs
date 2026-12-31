@@ -133,6 +133,10 @@ same('zl.lookup counts from 0; the list alone sends nothing', talk('zl.lookup', 
   const long = Array.from({ length: 300 }, (_, k) => k), at = text => talk(text, 1, [[1, ...long], [0, 255], [0, 299]]);
   same('zl.lookup holds 256 items, or @zlmaxsize', [at('zl.lookup'), at('zl.lookup @zlmaxsize 300')], [['0: 255'], ['0: 255', '0: 299']]);
 }
+{
+  const e = engine([['l', 'loadmess ' + Array.from({ length: 300 }, (_, k) => k).join(' ')], ['p', 'print']], [['l', 'p']]), { prints, notes } = e.report();
+  same('loadmess sends 256 items, as Max does', [prints[0].split(' ').length - 1, notes.length], [256, 1]);
+}
 same('makenote', talk('makenote 100 10', 2, [[0, 60]], 20), ['1: 100', '0: 60', '1: 0', '0: 60']);
 same('line reaches its target', talk('line 0 10', 2, [[0, 100, 20]], 30), ['0: 0', '0: 50', '0: 100', '1: bang']);
 same('message arguments, commas', (() => { const e = engine([['m', { maxclass: 'message', text: 'note $1, 7' }], ['p', 'print']], [['m', 'p']]); e.deliver(e.nodes[0], 0, [3]); return e.report().prints; })(), ['print: note 3', 'print: 7']);

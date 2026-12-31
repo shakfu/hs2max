@@ -233,8 +233,9 @@ harp = subpatcher "harp" [Signal, MInt] $ \\ins -> case ins of
 score :: Patch s (Node s)
 score = subpatcher "score" [MInt] $ \\ins -> case ins of
   [step] -> do
-    list <- O.loadmess (map fromIntegral notes)
-    -- a zl list holds 256 items unless told otherwise
+    -- loadmess sends at most 256 items, and a zl list holds 256 unless told
+    -- otherwise. A message box has no such limit.
+    list <- O.loadbang [] >- message (unwords (map show notes))
     look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length notes)]
     list ~> inl 1 look
     step ~> look

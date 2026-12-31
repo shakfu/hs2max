@@ -380,7 +380,11 @@ def('message', x => {
 // -- control
 
 def('loadbang', x => { x.load = () => x.out(0, BANG); x.msg = x.load; });
-def('loadmess', (x, a) => { x.load = () => x.out(0, a.length ? [...a] : BANG); x.msg = x.load; });
+def('loadmess', (x, a) => {
+  if (a.length > 256) x.note(`loadmess: only 256 of ${a.length} items are sent, as in Max; use a message box`);
+  x.load = () => x.out(0, a.length ? a.slice(0, 256) : BANG);
+  x.msg = x.load;
+});
 def('metro', (x, a) => {
   let ms = time(x, a[0], 5), ev = null;
   if (x.attrs.has('interval')) { ms = time(x, x.attrs.get('interval')[0], ms); x.attrs.delete('interval'); }
