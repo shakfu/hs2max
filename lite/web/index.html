@@ -79,6 +79,12 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="voices">Two voices (gen~ and MSP)</option>
       <option value="pluck">Plucked strings (gen~ delay)</option>
       <option value="bach">Bach: Prelude in C (plucked strings)</option>
+      <option value="drums">Drum machine (patterns as text)</option>
+      <option value="acid">Acid bass (saw~ and lores~)</option>
+      <option value="bells">FM bells with echo (tapin~, tapout~)</option>
+      <option value="drift">Two players drift apart</option>
+      <option value="shepard">Shepard tone (it only seems to rise)</option>
+      <option value="hands">Play it with sliders</option>
       <option value="seq">Step counter</option>
       <option value="fx">Noise through a subpatcher</option>
       <option value="bad">Three mistakes</option>
@@ -234,6 +240,332 @@ patch = do
   page ~> inl 1 strings
   strings ~> speakers
   strings ~> inl 1 speakers
+`,
+drums: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- One bar in sixteenths; x is a hit. Edit the patterns and build again.
+kicks, snares, hats :: String
+kicks  = "x.....x.x..x...."
+snares = "....x.......x..x"
+hats   = "x.xxx.xxx.xxx.xx"
+
+-- Jumps to 1 on a click, then falls to 1/e in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- A click in, a drum out.
+kick, snare, hat :: Sig -> Sig
+kick c = S.cycle (48 + decay 25 c * 220) * decay 160 c * 0.6
+snare c = (S.noise "snare" * decay 70 c + S.cycle 190 * decay 40 c) * 0.25
+hat c = (hiss - S.delay 1 hiss) * decay 18 c * 0.12 -- the difference cuts the lows
+  where hiss = S.noise "hat"
+
+-- select sends a bang at each step that has an x.
+drum :: String -> String -> (Sig -> Sig) -> Patch s (Node s)
+drum name bar voice = subpatcher name [MInt] $ \\ins -> case ins of
+  [step] -> do
+    let hits = [k | (k, 'x') <- zip [0 ..] bar] :: [Int]
+    at <- select (map fromIntegral hits)
+    click <- O.click_ []
+    sound <- gen 1 (map voice)
+    step ~> at
+    mapM_ (\\k -> out k at ~> click) [0 .. length hits - 1]
+    click ~> sound
+    pure [out 0 sound]
+  _ -> pure []
+
+patch :: Patch s ()
+patch = do
+  step <- O.toggle [] >- O.metro [125] >- O.counter [15]
+  drums <- sequence [drum "kick" kicks kick, drum "snare" snares snare, drum "hat" hats hat]
+  speakers <- O.ezdac_ []
+  mapM_ (\\d -> do { step ~> d; d ~> speakers; d ~> inl 1 speakers }) drums
+`,
+acid: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+
+-- Sixteen steps, as MIDI notes.
+riff :: [Int]
+riff = [36, 36, 48, 36, 39, 36, 46, 48, 36, 36, 51, 36, 34, 46, 36, 43]
+
+-- A step number in, the note at that step out.
+score :: [Int] -> Patch s (Node s)
+score notes = subpatcher "score" [MInt] $ \\ins -> case ins of
+  [step] -> do
+    list <- O.loadmess (map fromIntegral notes)
+    look <- O.zl_lookup []
+    list ~> inl 1 look
+    step ~> look
+    pure [out 0 look]
+  _ -> pure []
+
+-- Each step restarts one envelope, which opens the filter and the volume.
+-- A slow sine changes how far the filter opens, over ten seconds.
+patch :: Patch s ()
+patch = do
+  step <- O.toggle [] >- O.metro [130] >- O.counter [fromIntegral (length riff - 1)]
+  fan <- trigger [TBang, TInt] -- right to left: set the note, then the envelope
+  page <- score riff
+  pitch <- O.mtof []
+  osc <- O.saw_ []
+  shape <- message "1 3 0 200" -- to 1 in 3 ms, then to 0 in 200 ms
+  env <- O.line_ []
+  sweep <- O.cycle_ [0.1] >- O.times_ [600] >- O.plus_ [1000]
+  depth <- O.times_ []
+  cutoff <- O.plus_ [150]
+  filt <- O.lores_ [500, 0.8]
+  amp <- O.times_ []
+  level <- O.times_ [0.4]
+  speakers <- O.ezdac_ []
+  step ~> fan
+  out 1 fan ~> page
+  page ~> pitch
+  pitch ~> osc
+  out 0 fan ~> shape
+  shape ~> env
+  env ~> depth
+  sweep ~> inl 1 depth
+  depth ~> cutoff
+  osc ~> filt
+  cutoff ~> inl 1 filt
+  filt ~> amp
+  env ~> inl 1 amp
+  amp ~> level
+  level ~> speakers
+  level ~> inl 1 speakers
+`,
+bells: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- Jumps to 1 on a click, then falls to 1/e in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- Frequency modulation: the second sine bends the pitch of the first. The
+-- ratio 1.4 is not a whole number, which gives the partials of a bell.
+bell :: Sig -> Sig -> Sig
+bell click f = S.cycle (f + bend) * decay 700 click * 0.3
+  where bend = S.cycle (f * 1.4) * f * 2 * decay 300 click
+
+-- Two octaves of a pentatonic scale.
+scale :: [Int]
+scale = [60 + 12 * octave + n | octave <- [0, 1], n <- [0, 2, 4, 7, 9]]
+
+-- A step number in, the note at that step out.
+score :: [Int] -> Patch s (Node s)
+score notes = subpatcher "score" [MInt] $ \\ins -> case ins of
+  [step] -> do
+    list <- O.loadmess (map fromIntegral notes)
+    look <- O.zl_lookup []
+    list ~> inl 1 look
+    step ~> look
+    pure [out 0 look]
+  _ -> pure []
+
+-- Hs2Max.Lite.Objects has no tapout~, so this names its inlet and outlet.
+tapout :: Atom -> Patch s (Node s)
+tapout ms = obj "tapout~" [[]] [Signal] ["signal"] [ms]
+
+-- Two delays that feed each other. MSP allows this loop because it goes
+-- through tapin~ and tapout~. The right side sounds 220 ms after the left.
+echo :: Patch s (Node s)
+echo = subpatcher "echo" [Signal] $ \\ins -> case ins of
+  [dry] -> do
+    lineL <- O.tapin_ [1000]
+    lineR <- O.tapin_ [1000]
+    left <- tapout 330
+    right <- tapout 550
+    lineL ~> left
+    lineR ~> right
+    toR <- O.times_ [0.5]
+    toL <- O.times_ [0.5]
+    left ~> toR
+    right ~> toL
+    mapM_ (dry ~>) [lineL, lineR]
+    toR ~> lineR
+    toL ~> lineL
+    pure [out 0 toR, out 0 toL]
+  _ -> pure []
+
+patch :: Patch s ()
+patch = do
+  start <- O.toggle [] >- O.metro [440]
+  fan <- trigger [TBang, TBang] -- right to left: pick the note, then strike
+  pick <- O.random [fromIntegral (length scale)]
+  page <- score scale
+  pitch <- O.mtof []
+  click <- O.click_ []
+  strike <- gen 2 (\\ins -> case ins of { [c, f] -> [bell c f]; _ -> [] })
+  room <- echo
+  speakers <- O.ezdac_ []
+  start ~> fan
+  out 1 fan ~> pick
+  pick ~> page
+  page ~> pitch
+  pitch ~> inl 1 strike
+  out 0 fan ~> click
+  click ~> strike
+  strike ~> room
+  mapM_ (\\k -> do { strike ~> inl k speakers; out k room ~> inl k speakers }) [0, 1]
+`,
+drift: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- Both players repeat this phrase. The right one is 2 ms slower per note,
+-- so it falls behind by one note about every 16 seconds.
+phrase :: [Int]
+phrase = [57, 64, 69, 71, 72, 64, 71, 67]
+
+-- Jumps to 1 on a click, then falls to 1/e in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- A step number in, the note at that step out.
+score :: [Int] -> Patch s (Node s)
+score notes = subpatcher "score" [MInt] $ \\ins -> case ins of
+  [step] -> do
+    list <- O.loadmess (map fromIntegral notes)
+    look <- O.zl_lookup []
+    list ~> inl 1 look
+    step ~> look
+    pure [out 0 look]
+  _ -> pure []
+
+-- Six harmonics; the high ones fade first.
+marimba :: Sig -> Sig -> Sig
+marimba click f = sum (map partial [1 .. 6]) * 0.25
+  where
+    partial :: Int -> Sig
+    partial k = S.cycle (f * fromIntegral k) * decay (350 / fromIntegral (k * k)) click / fromIntegral k
+
+-- A player is one function of its tempo, in ms per note.
+player :: Int -> Patch s (Node s)
+player ms = subpatcher ("player " ++ show ms) [MInt] $ \\ins -> case ins of
+  [on] -> do
+    clock <- O.metro [fromIntegral ms]
+    step <- O.counter [fromIntegral (length phrase - 1)]
+    fan <- trigger [TBang, TInt]
+    page <- score phrase
+    pitch <- O.mtof []
+    click <- O.click_ []
+    sound <- gen 2 (\\sigs -> case sigs of { [c, f] -> [marimba c f]; _ -> [] })
+    on ~> clock
+    clock ~> step
+    step ~> fan
+    out 1 fan ~> page
+    page ~> pitch
+    pitch ~> inl 1 sound
+    out 0 fan ~> click
+    click ~> sound
+    pure [out 0 sound]
+  _ -> pure []
+
+patch :: Patch s ()
+patch = do
+  start <- O.toggle []
+  left <- player 180
+  right <- player 182
+  speakers <- O.ezdac_ []
+  start ~> left
+  start ~> right
+  left ~> speakers
+  right ~> inl 1 speakers
+`,
+shepard: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- Eight sines, an octave apart, rise together. Each fades in at the bottom
+-- and out at the top, where it starts again, so the rise has no end.
+count :: Int
+count = 8
+
+-- Where sine k is on its way up, from 0 to 1.
+place :: Sig -> Int -> Sig
+place rate k = x - S.gt x 1
+  where x = S.phasor rate + fromIntegral k / fromIntegral count
+
+sine :: Sig -> Sig
+sine x = S.cycle (S.mtof (20 + x * fromIntegral (12 * count))) * loud * loud
+  where loud = x * (1 - x) * 4 -- 0 at both ends, 1 in the middle
+
+shepard :: Sig -> Sig
+shepard rate = sum [sine (place rate k) | k <- [0 .. count - 1]] * 0.15
+
+-- The same expression as gen~ code (left) and as MSP boxes (right). Click
+-- a subpatcher to open it.
+patch :: Patch s ()
+patch = do
+  rate <- O.loadmess [0.02] >- O.flonum []
+  comment "try -0.02"
+  left <- subpatcher "gen" [MFloat] $ \\ins -> do
+    g <- gen 1 (map shepard)
+    mapM_ (~> g) ins
+    pure [out 0 g]
+  right <- msp "msp" 1 (map shepard)
+  speakers <- O.ezdac_ []
+  rate ~> left
+  rate ~> right
+  left ~> speakers
+  right ~> inl 1 speakers
+`,
+hands: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- Follows a value slowly, so a slider step makes no click.
+glide :: Sig -> Sig
+glide x = feedback (\\y -> y + (x - y) * 0.0005)
+
+-- Ten harmonics. bright, 0 to 1, sets how fast they get quieter.
+voice :: Sig -> Sig -> Sig -> Sig
+voice note bright wobble = sum (map partial [1 .. 10]) * (1 - b * 0.6) * 0.25
+  where
+    b = glide bright
+    f = S.mtof (glide note + S.cycle 5.5 * glide wobble)
+    partial :: Int -> Sig
+    partial k = S.cycle (f * fromIntegral k) * b ^ (k - 1)
+
+-- A slider with a start value. It sends its position * mult + lowest.
+control :: String -> Int -> Double -> Double -> Double -> Patch s (Node s)
+control name size mult lowest start = do
+  comment name
+  O.loadmess [realToFrac start] >- O.slider
+    [("size", fromIntegral size), ("mult", realToFrac mult), ("min", realToFrac lowest), ("floatoutput", 1)]
+
+-- Press Play, then drag the sliders.
+patch :: Patch s ()
+patch = do
+  note <- control "pitch" 24 1 48 12
+  bright <- control "brightness" 100 0.0085 0 60
+  wobble <- control "vibrato" 100 0.01 0 15
+  sound <- subpatcher "voice" [MFloat, MFloat, MFloat] $ \\ins -> do
+    g <- gen 3 (\\sigs -> case sigs of { [n, b, w] -> [voice n b w]; _ -> [] })
+    zipWithM_ (\\k i -> i ~> inl k g) [0 ..] ins
+    pure [out 0 g]
+  speakers <- O.ezdac_ []
+  note ~> sound
+  bright ~> inl 1 sound
+  wobble ~> inl 2 sound
+  sound ~> speakers
+  sound ~> inl 1 speakers
 `,
 seq: `module Patch where
 
