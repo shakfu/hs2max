@@ -586,10 +586,17 @@ def('togedge', x => {
 });
 def('prepend', (x, a) => { let p = [...a]; x.msg = (i, m) => { if (m[0] === 'set') p = m.slice(1); else x.out(0, [...p, ...m]); }; });
 def('append', (x, a) => { let p = [...a]; x.msg = (i, m) => { if (m[0] === 'set') p = m.slice(1); else x.out(0, [...m, ...p]); }; });
-def('zl.lookup', x => { // a 0-based index, or a list of them, into the list at the right inlet
+def('zl.lookup', (x, a) => { // a 0-based index, or a list of them, into the list at the right inlet
+  const max = numOr((x.attrs.get('zlmaxsize') || [])[0], 256);
   let table = [], last = [];
+  const hold = m => {
+    table = m.slice(0, max);
+    if (m.length > max) x.note(`zl.lookup: only ${max} of ${m.length} items fit; set @zlmaxsize`);
+  };
+  x.attrs.delete('zlmaxsize');
+  hold(a);
   x.msg = (i, m) => {
-    if (i === 1) { table = m; return; }
+    if (i === 1) { hold(m); return; }
     if (m[0] !== 'bang') last = m;
     const found = last.map(k => table[k]).filter(v => v !== undefined);
     if (found.length) x.out(0, found);
