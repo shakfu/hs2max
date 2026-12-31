@@ -373,7 +373,7 @@ make test-mhs   # lite-spec under the vendored MicroHs
 make hs2max-lite  # writes build/dist/hs2max-lite
 make check-lite   # checks build/dist/hs2max-lite runs alone; reports size and timings
 make demo-lite  # writes build/out/lite-synth.maxpat with MicroHs
-make test-web   # builds each playground example with the wasm compiler and plays it (Node)
+make test-web   # builds each playground example with the wasm compiler and plays it (Node), then uses the page in headless Chrome
 make test-player  # checks the playground's player against the Max recordings (Node)
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max
 make probe  # writes build/out/probe.maxpat; open it in Max, then make test

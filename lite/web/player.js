@@ -10,7 +10,8 @@
 //   is a constant signal.
 // - Subpatcher ports are numbered by x.
 // - The signal operators hs2max compiles to follow test/data/probe-vectors.json,
-//   recorded in Max. The other objects follow their reference pages.
+//   recorded in Max. The other objects follow their reference pages, and
+//   caveats() names those a patch uses.
 //
 // One difference: a block is split where a control event falls, so metro and
 // line~ are sample accurate. Max starts them at a signal vector.
@@ -20,6 +21,9 @@ const VEC = 64; // the longest run of samples between two control checks
 const MAX_DEPTH = 400; // nested messages before "stack overflow"
 const MAX_EVENTS = 20000; // scheduled events in one process() call
 const TAU = 2 * Math.PI;
+// The objects and gen operators in test/data/probe-vectors.json; check-player.cjs keeps these equal to it.
+const MEASURED = new Set(['sig~', '+~', '-~', '*~', '/~', '!-~', '!/~', 'minimum~', 'maximum~', 'tanh~', 'sqrt~', 'mtof~', 'clip~', '>~', '<~', '==~', '!=~', 'selector~', 'cycle~', 'phasor~', 'noise~', 'delay~', 'biquad~', 'slide~', 'gen.codebox~']);
+const MEASURED_GEN = new Set(['add', 'sub', 'mul', 'div', 'neg', 'min', 'max', 'tanh', 'sqrt', 'mtof', 'clip', 'gt', 'lt', 'eq', 'switch', 'cycle', 'phasor', 'noise']);
 
 // ---- small numeric helpers, shared by MSP objects and gen
 
@@ -96,7 +100,7 @@ function genTokens(code) {
  * GEN_PURE and GEN_STATE.
  */
 function compileGen(code, sr, nIn, nOut) {
-  const toks = genTokens(code), decl = new Map(), vars = new Set(), state = [], delays = [], params = new Map();
+  const toks = genTokens(code), decl = new Map(), vars = new Set(), state = [], delays = [], params = new Map(), ops = new Set();
   let i = 0;
   const peek = t => toks[i].text === t && toks[i].num === undefined;
   const fail = (msg, tok = toks[i]) => { throw new Error(`gen~ line ${tok.line}: ${msg}`); };
@@ -104,11 +108,12 @@ function compileGen(code, sr, nIn, nOut) {
   const eat = t => peek(t) ? next() : fail(`expected ${t}, found ${toks[i].text}`);
   const name = () => toks[i].id === undefined ? fail(`expected a name, found ${toks[i].text}`) : next().id;
   const slot = v => state.push(v) - 1;
-  const call = (f, args) => `P.${f}(${args.join(',')})`;
+  const call = (f, args) => { ops.add(f); return `P.${f}(${args.join(',')})`; };
 
   function ternary() {
     const c = binary(0);
     if (!peek('?')) return c;
+    ops.add('?:');
     next(); const a = ternary(); eat(':'); const b = ternary();
     return `(${c}!==0?${a}:${b})`;
   }
@@ -123,7 +128,7 @@ function compileGen(code, sr, nIn, nOut) {
     }
   }
   function unary() {
-    if (peek('-')) { next(); return `(-${unary()})`; }
+    if (peek('-')) { next(); ops.add('neg'); return `(-${unary()})`; }
     if (peek('!')) { next(); return call('not', [unary()]); }
     return primary();
   }
@@ -152,6 +157,7 @@ function compileGen(code, sr, nIn, nOut) {
       const a = args();
       const table = Object.hasOwn(GEN_PURE, id) ? GEN_PURE : Object.hasOwn(GEN_STATE, id) ? GEN_STATE : fail(`the player has no gen operator ${id}`, t);
       if (a.length !== table[id][0]) fail(`${id} takes ${table[id][0]} arguments, got ${a.length}`, t);
+      ops.add(id);
       return table === GEN_PURE ? call(id, a) : `Q.${id}(${['S', slot(0), 'sr', ...a].join(',')})`;
     }
     const d = decl.get(id), port = /^in([1-9]\d*)$/.exec(id);
@@ -199,8 +205,10 @@ function compileGen(code, sr, nIn, nOut) {
   function statement() {
     if (peek(';')) { next(); return ''; }
     const t = toks[i], id = name();
+    if (id === 'Param') ops.add('Param');
     if (id === 'History' || id === 'Delay' || id === 'Param') return declaration(id);
     if (id === 'if') {
+      ops.add('if');
       eat('('); const c = ternary(); eat(')');
       const a = block();
       let b = '';
@@ -243,7 +251,7 @@ function compileGen(code, sr, nIn, nOut) {
   const S = Float64Array.from(state), D = delays.map(n => new Delay(n));
   const pick = table => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, v[1]]));
   const P = pick(GEN_PURE), Q = pick(GEN_STATE);
-  return { run: (I, O, n) => fn(I, O, n, S, D, P, Q, sr), setParam: (id, v) => params.has(id) && (S[params.get(id)] = v, true) };
+  return { ops, run: (I, O, n) => fn(I, O, n, S, D, P, Q, sr), setParam: (id, v) => params.has(id) && (S[params.get(id)] = v, true) };
 }
 
 // ---- box text
@@ -289,6 +297,11 @@ const isNum = v => typeof v === 'number';
 const numOr = (v, d) => isNum(v) ? v : d;
 const show = v => isNum(v) && !Number.isInteger(v) ? String(+v.toFixed(6)) : String(v);
 const BANG = ['bang'];
+// A time in ms. A note value such as 4n needs a transport, which the player lacks.
+const time = (x, v, d) => {
+  if (typeof v === 'string' && v !== 'bang') x.note(`${x.name} ${v}: tempo-relative times are not played; using ${d} ms`);
+  return numOr(v, d);
+};
 
 // ---- objects
 //
@@ -316,20 +329,24 @@ def('toggle', x => {
   x.click = () => x.msg(0, BANG);
 });
 def('button', x => { x.msg = () => { x.flash(); x.out(0, BANG); }; x.click = () => x.msg(0, BANG); });
-const numberBox = (fix, initial = 0) => x => {
-  let v = initial;
-  const set = n => { v = fix(n); x.show(v); };
+// Max: a number box holds minimum..maximum; a slider holds 0..size-1 and sends v * mult + min.
+const numberBox = (fix, send = v => v) => x => {
+  let v = fix(0, x.box);
+  const set = n => { v = fix(n, x.box); x.show(v); };
+  x.show(v);
   x.msg = (i, m) => {
     if (m[0] === 'set') { if (isNum(m[1])) set(m[1]); return; }
     if (isNum(m[0])) set(m[0]);
     else if (m[0] !== 'bang') return;
-    x.out(0, [v]);
+    x.out(0, [send(v, x.box)]);
   };
   x.click = n => { if (isNum(n)) x.msg(0, [n]); };
+  if (x.box.floatoutput) x.note(`${x.name}: floatoutput is ignored; it sends whole numbers`);
 };
-def('number', numberBox(Math.trunc));
-def('flonum', numberBox(v => v));
-def('slider dial', numberBox(v => clip(Math.trunc(v), 0, 127)));
+const bounded = (v, b) => clip(v, numOr(b.minimum, -Infinity), numOr(b.maximum, Infinity));
+def('number', numberBox((v, b) => Math.trunc(bounded(v, b))));
+def('flonum', numberBox(bounded));
+def('slider dial', numberBox((v, b) => clip(Math.trunc(v), 0, Math.max(0, numOr(b.size, 128) - 1)), (v, b) => Math.trunc(v * numOr(b.mult, 1) + numOr(b.min, 0))));
 def('message', x => {
   let text = x.box.text || '';
   const set = m => { text = m.map(show).join(' '); x.showText(text); };
@@ -362,22 +379,22 @@ def('message', x => {
 def('loadbang', x => { x.load = () => x.out(0, BANG); x.msg = x.load; });
 def('loadmess', (x, a) => { x.load = () => x.out(0, a.length ? [...a] : BANG); x.msg = x.load; });
 def('metro', (x, a) => {
-  let ms = numOr(a[0], 5), ev = null;
+  let ms = time(x, a[0], 5), ev = null;
+  if (x.attrs.has('interval')) { ms = time(x, x.attrs.get('interval')[0], ms); x.attrs.delete('interval'); }
   const tick = () => { ev = x.after(Math.max(1, ms), tick); x.out(0, BANG); };
   const stop = () => { if (ev) ev.dead = true; ev = null; };
-  if (a.length && !isNum(a[0])) x.note(`metro ${a[0]}: tempo-relative times are not played; using ${ms} ms`);
   x.msg = (i, m) => {
-    if (i === 1) { ms = numOr(m[0], ms); return; }
+    if (i === 1) { ms = time(x, m[0], ms); return; }
     if (m[0] === 'bang' || (isNum(m[0]) && m[0] !== 0)) { stop(); tick(); }
     else if (m[0] === 0 || m[0] === 'stop') stop();
   };
   if (x.attrs.has('active')) { const on = x.attrs.get('active')[0]; x.attrs.delete('active'); if (on) x.load = tick; }
 });
 def('delay del', (x, a) => {
-  let ms = numOr(a[0], 0), ev = null;
+  let ms = time(x, a[0], 0), ev = null;
   const stop = () => { if (ev) ev.dead = true; ev = null; };
   x.msg = (i, m) => {
-    if (i === 1) { ms = numOr(m[0], ms); return; }
+    if (i === 1) { ms = time(x, m[0], ms); return; }
     if (m[0] === 'stop') return stop();
     if (isNum(m[0])) ms = m[0]; else if (m[0] !== 'bang') return;
     stop();
@@ -591,13 +608,13 @@ def('line', (x, a) => {
   };
 });
 def('makenote', (x, a) => {
-  let vel = numOr(a[0], 0), dur = numOr(a[1], 0);
+  let vel = numOr(a[0], 0), dur = time(x, a[1], 0);
   x.msg = (i, m) => {
     if (i === 1) { vel = numOr(m[0], vel); return; }
-    if (i === 2) { dur = numOr(m[0], dur); return; }
+    if (i === 2) { dur = time(x, m[0], dur); return; }
     if (!isNum(m[0])) return;
     const p = m[0];
-    vel = numOr(m[1], vel); dur = numOr(m[2], dur);
+    vel = numOr(m[1], vel); dur = time(x, m[2], dur);
     x.after(Math.max(0, dur), () => { x.out(1, [0]); x.out(0, [p]); });
     x.out(1, [vel]); x.out(0, [p]);
   };
@@ -770,7 +787,7 @@ def('sah~', (x, a) => {
   x.run = ([p, g], [o], n) => { for (let t = 0; t < n; t++) { const now = g[t] > numOr(a[0], 0); if (now && !high) held = p[t]; high = now; o[t] = held; } };
 });
 def('snapshot~', (x, a) => {
-  let v = 0, ms = numOr(a[0], 0), ev = null;
+  let v = 0, ms = time(x, a[0], 0), ev = null;
   const tick = () => { ev = x.after(Math.max(1, ms), tick); x.out(0, [v]); };
   const arm = () => { if (ev) ev.dead = true; ev = null; if (ms > 0) ev = x.after(ms, tick); };
   x.in = [0];
@@ -785,6 +802,7 @@ def('snapshot~', (x, a) => {
 def('gen.codebox~', x => {
   const nIn = x.box.numinlets, nOut = x.box.numoutlets;
   const g = compileGen(x.box.code || '', x.sr, nIn, nOut);
+  for (const op of g.ops) if (!MEASURED_GEN.has(op)) x.eng.unmeasured.add(`gen ${op}`);
   x.in = Array(nIn).fill(0);
   x.nsig = nOut;
   x.run = g.run;
@@ -794,6 +812,7 @@ def('gain~', x => {
   let v = 0, amp = 0, inc = 0, left = 0;
   // 158 steps of 0.6 dB; step 128 is 0 dB, step 0 is silent
   const set = n => { v = clip(Math.trunc(n), 0, 157); const to = v === 0 ? 0 : 10 ** ((v - 128) * 0.03); left = Math.round(0.02 * x.sr); inc = (to - amp) / left; x.show(v); };
+  for (const k of ['size', 'inc']) if (x.box[k] !== undefined) x.note(`gain~: ${k} is ignored`);
   x.in = [0];
   x.msg = (i, m) => { if (m[0] === 'set') { set(numOr(m[1], v)); return; } if (isNum(m[0])) set(m[0]); else if (m[0] !== 'bang') return; x.out(1, [v]); };
   x.click = n => { if (isNum(n)) x.msg(0, [n]); };
@@ -825,12 +844,15 @@ class Engine {
     this.queue = []; // events by time
     this.dsp = true;
     this.depth = 0;
+    this.overflow = false; // the current message chain is being abandoned
     this.mix = [new Float64Array(VEC), new Float64Array(VEC)];
     this.speakers = 0;
     this.peak = 0;
     this.nodes = [];
     this.unsupported = new Set();
+    this.unmeasured = new Set(); // known, but never compared with Max
     this.notes = new Set();
+    this.told = new Set(); // notes already reported
     this.changes = new Map(); // box path to what the page should draw
     this.prints = [];
     this.build(doc.patcher);
@@ -902,9 +924,11 @@ class Engine {
       out(k, m) {
         const ds = x.dests[k];
         if (!ds) return;
-        if (eng.depth >= MAX_DEPTH) { eng.notes.add(`stack overflow at ${name}: a control loop never ends`); return; }
+        if (eng.depth === 0) eng.overflow = false;
+        if (eng.depth >= MAX_DEPTH) { eng.overflow = true; eng.notes.add(`stack overflow at ${name}: a control loop never ends`); }
         eng.depth++;
-        try { for (const d of ds) eng.deliver(d.node, d.inlet, m); } finally { eng.depth--; }
+        // Every level must stop: in a loop with two cords, one level that goes on doubles the work.
+        try { for (const d of ds) { if (eng.overflow) break; eng.deliver(d.node, d.inlet, m); } } finally { eng.depth--; }
       },
       after: (ms, f) => eng.at(eng.clock + ms * eng.sr / 1000, f),
       set: (k, v) => { x.consts[k].fill(v); },
@@ -914,6 +938,7 @@ class Engine {
       note: text => eng.notes.add(text),
     };
     OBJECTS[name](x, args);
+    if (!MEASURED.has(name)) this.unmeasured.add(name);
     for (const k of attrs.keys()) this.notes.add(`${name}: @${k} is ignored`);
     if (x.nsig === null) x.nsig = x.run ? 1 : 0;
     x.outs = Array.from({ length: x.nsig }, () => new Float64Array(VEC));
@@ -1016,9 +1041,19 @@ class Engine {
     }
   }
 
+  /** Where this patch may sound different in Max, for the page. */
+  caveats() {
+    const out = [], early = ['metro', 'line~'].filter(n => this.nodes.some(x => x.name === n));
+    if (this.unmeasured.size) out.push(`Not compared with Max: ${[...this.unmeasured].join(', ')}. The player follows their Max reference pages.`);
+    if (early.length) out.push(`${early.join(' and ')}: starts on the exact sample here; Max waits for a signal vector.`);
+    return out;
+  }
+
   /** What changed since the last report, for the page. */
   report() {
-    const r = { peak: this.peak, changes: [...this.changes], prints: this.prints, notes: [...this.notes] };
+    const notes = [...this.notes].filter(n => !this.told.has(n));
+    for (const n of notes) this.told.add(n);
+    const r = { peak: this.peak, changes: [...this.changes], prints: this.prints, notes };
     this.peak = 0; this.changes = new Map(); this.prints = []; this.notes = new Set();
     return r;
   }
@@ -1036,7 +1071,7 @@ if (typeof registerProcessor === 'function') {
       };
       try {
         const e = this.engine = new Engine(doc, sampleRate);
-        this.port.postMessage({ ready: true, unsupported: [...e.unsupported], started: e.started, speakers: e.speakers, ...e.report() });
+        this.port.postMessage({ ready: true, unsupported: [...e.unsupported], caveats: e.caveats(), started: e.started, speakers: e.speakers, ...e.report() });
       } catch (err) { this.port.postMessage({ error: err.message }); }
     }
     process(inputs, [[left, right]]) {
@@ -1049,5 +1084,5 @@ if (typeof registerProcessor === 'function') {
     }
   });
 }
-if (typeof module === 'object') module.exports = { Engine, OBJECTS, compileGen, atoms };
+if (typeof module === 'object') module.exports = { Engine, OBJECTS, MEASURED, MEASURED_GEN, compileGen, atoms };
 }

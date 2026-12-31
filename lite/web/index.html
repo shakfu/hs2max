@@ -473,7 +473,8 @@ function render() {
     if (b.patcher) return `<g class="pbox" tabindex="0" role="button" aria-label="Open ${esc(b.text)}" data-k="${k}">${boxInner(b, label, null)}</g>`;
     if (!playing || !LIVE.has(mc)) return `<g>${boxInner(b, label, null)}</g>`;
     drawn.set(path, { b, label });
-    return `<g class="live" tabindex="0" role="button" aria-label="${esc(label)}" data-path="${esc(path)}">${boxInner(b, label, live.get(path) || {})}</g>`;
+    // paint() replaces the inner g. The rect stays: a click needs its press and release on one element.
+    return `<g class="live" tabindex="0" role="button" aria-label="${esc(label)}" data-path="${esc(path)}"><g>${boxInner(b, label, live.get(path) || {})}</g><rect x="${x}" y="${y}" width="${b.patching_rect[2]}" height="${b.patching_rect[3]}" fill="transparent"/></g>`;
   }).join('');
   svg.innerHTML = cords + boxes;
 }
@@ -489,7 +490,7 @@ function boxInner(b, label, state) {
   else if (state && (mc === 'number' || mc === 'flonum')) s += `<path d="M${x + 3} ${y + 5}l5 ${h / 2 - 5}l-5 ${h / 2 - 5}z" fill="#8d9298"/><text x="${x + 12}" y="${y + h / 2 + 4}">${esc(+(on || 0).toFixed(3))}</text>`;
   else if (state && mc === 'dial') s += text(on || 0);
   else if (state && (mc === 'slider' || mc === 'gain~')) {
-    const u = (on || 0) / SLIDER_MAX[mc];
+    const u = (on || 0) / (sliderMax(b) || 1);
     s += w > h ? `<rect x="${x + u * (w - 4)}" y="${y + 2}" width="4" height="${h - 4}" fill="${sig}"/>` : `<rect x="${x + 2}" y="${y + (1 - u) * (h - 4)}" width="${w - 4}" height="4" fill="${sig}"/>`;
   } else s += text(state && state.text !== undefined ? state.text : label);
   for (let i = 0; i < b.numinlets; i++) s += `<rect x="${ports(b.patching_rect, b.numinlets, i)}" y="${y - 1}" width="7" height="3" fill="#8d9298"/>`;
@@ -504,7 +505,8 @@ $('arrange').addEventListener('change', render);
 
 // ---- playing: player.js runs the built patch in an AudioWorklet
 const LIVE = new Set(['toggle', 'button', 'message', 'number', 'flonum', 'slider', 'dial', 'gain~', 'ezdac~']);
-const SLIDER_MAX = { slider: 127, 'gain~': 157 };
+// The top of a box the pointer slides, as in player.js; undefined for other boxes.
+const sliderMax = b => b.maxclass === 'gain~' ? 157 : b.maxclass === 'slider' ? Math.max(0, (typeof b.size === 'number' ? b.size : 128) - 1) : undefined;
 const volume = $('volume'), consoleEl = $('console');
 let audio = null, player = null, turn = 0, lines = [], dragging = null;
 try { const v = localStorage.getItem(KEY + ':volume'); if (v !== null) volume.value = v; } catch (e) {}
@@ -572,6 +574,7 @@ function heard(d) {
       + (n ? ` Switched on ${n === 1 ? 'the toggle that starts its metro' : n + ' toggles that start its metros'}.` : '')
       + (drawn.size ? ' Toggles, buttons, messages, numbers and sliders in the drawing work.' : ''));
     if (d.unsupported.length) addNotes([`The player does not know ${d.unsupported.join(', ')}. These boxes do nothing here; Max runs them.`]);
+    addNotes(d.caveats);
   }
   addNotes(d.notes);
   for (const [path, c] of d.changes) {
@@ -591,7 +594,7 @@ function heard(d) {
 const liveBox = path => svg.querySelector(`g[data-path="${CSS.escape(path)}"]`);
 function paint(path) {
   const d = drawn.get(path), g = d && liveBox(path);
-  if (g) g.innerHTML = boxInner(d.b, d.label, live.get(path) || {});
+  if (g) g.firstElementChild.innerHTML = boxInner(d.b, d.label, live.get(path) || {});
 }
 const tell = (path, value) => { if (player) player.node.port.postMessage({ path, value }); };
 
@@ -604,25 +607,28 @@ function openValue(g, path) {
   Object.assign(v, { id: 'value', type: 'number', step: 'any', value: (live.get(path) || {}).v || 0 });
   v.setAttribute('aria-label', drawn.get(path).label);
   v.style.cssText = `left:${r.left - f.left}px;top:${r.top - f.top}px;width:${r.width}px;height:${r.height}px`;
-  v.addEventListener('input', () => { if (v.value !== '') tell(path, +v.value); });
-  v.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeValue(); const h = liveBox(path); if (h) h.focus(); } });
-  v.addEventListener('blur', closeValue);
+  // As in Max, Enter or a click outside sends the number. Escape discards it.
+  let edited = false;
+  const finish = send => { if (valueEl !== v) return; closeValue(); if (send && v.value !== '') tell(path, +v.value); };
+  v.addEventListener('input', () => { edited = true; });
+  v.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); finish(e.key === 'Enter'); const h = liveBox(path); if (h) h.focus(); } });
+  v.addEventListener('blur', () => finish(edited));
   $('fig').append(v);
   v.focus(); v.select();
 }
 function useBox(g) {
-  const path = g.dataset.path, mc = drawn.get(path).b.maxclass;
+  const path = g.dataset.path, { b } = drawn.get(path), mc = b.maxclass;
   if (mc === 'number' || mc === 'flonum' || mc === 'dial') openValue(g, path);
-  else if (!SLIDER_MAX[mc]) tell(path);
+  else if (sliderMax(b) === undefined) tell(path);
 }
 function slideTo(e) {
   const { b } = drawn.get(dragging), [x, y, w, h] = b.patching_rect, at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   const u = w > h ? (at.x - x) / w : 1 - (at.y - y) / h;
-  tell(dragging, Math.round(Math.min(1, Math.max(0, u)) * SLIDER_MAX[b.maxclass]));
+  tell(dragging, Math.round(Math.min(1, Math.max(0, u)) * sliderMax(b)));
 }
 svg.addEventListener('pointerdown', e => {
   const g = e.target.closest('.live');
-  if (!g || !SLIDER_MAX[drawn.get(g.dataset.path).b.maxclass]) return;
+  if (!g || sliderMax(drawn.get(g.dataset.path).b) === undefined) return;
   e.preventDefault(); g.focus();
   dragging = g.dataset.path; svg.setPointerCapture(e.pointerId); slideTo(e);
 });
@@ -631,7 +637,7 @@ svg.addEventListener('lostpointercapture', () => { dragging = null; });
 svg.addEventListener('click', e => { const g = e.target.closest('.live'); if (g) useBox(g); });
 svg.addEventListener('keydown', e => {
   const g = e.target.closest('.live'); if (!g) return;
-  const path = g.dataset.path, max = SLIDER_MAX[drawn.get(path).b.maxclass], step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+  const path = g.dataset.path, max = sliderMax(drawn.get(path).b), step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
   if (max && step) { e.preventDefault(); tell(path, Math.min(max, Math.max(0, ((live.get(path) || {}).v || 0) + step))); }
   else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); useBox(g); }
 });

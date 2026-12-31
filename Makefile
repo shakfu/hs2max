@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-web serve-web probe probe-fixture probe-vectors gen
+.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -100,9 +100,15 @@ test-player:
 	node lite/web/check-player.cjs
 
 # Build each example of the playground, and examples/lite, with the browser
-# compiler, and play it (Node).
+# compiler, and play it (Node). Then use the page in a browser.
 test-web: test-player
 	node lite/web/check.cjs build/web
+	$(MAKE) test-page
+
+# Load build/web in headless Chrome, play a patch and use its boxes. Set
+# CHROME to the browser when it is not found.
+test-page:
+	node lite/web/check-page.cjs build/web
 
 serve-web:
 	python3 -m http.server -d build/web 8000

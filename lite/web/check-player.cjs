@@ -2,7 +2,7 @@
 // Every channel of test/data/probe-vectors.json must match what Max recorded;
 // the control objects, the scheduler and the patch wiring have cases below.
 const fs = require('fs'), path = require('path');
-const { Engine, OBJECTS } = require('./player.js');
+const { Engine, OBJECTS, MEASURED, MEASURED_GEN, compileGen } = require('./player.js');
 const SR = 48000;
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => { if (ok) passed++; else { failed++; console.log(`FAIL ${name} ${detail}`); } };
@@ -33,12 +33,15 @@ const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, '../../test/data
 const MSP = { add: '+~', sub: '-~', mul: '*~', div: '/~', min: 'minimum~', max: 'maximum~', tanh: 'tanh~', abs: 'abs~', sqrt: 'sqrt~', mtof: 'mtof~', clip: 'clip~', gt: '>~', lt: '<~', eq: '==~', neq: '!=~', selector: 'selector~', cycle: 'cycle~', phasor: 'phasor~', noise: 'noise~', delay: 'delay~', biquad: 'biquad~', slide: 'slide~' };
 // The recorded inputs, and a tap that keeps every sample: dac~ would clip.
 let taped = [];
+const measured = new Set(['gen.codebox~']), measuredGen = new Set();
 OBJECTS['probe-in~'] = (x, [k]) => { let t = 0; x.run = (I, [o], n) => { for (let i = 0; i < n; i++) o[i] = vectors.inputs[k - 1][t++] ?? 0; }; };
 OBJECTS['probe-out~'] = x => { x.in = [0]; x.nsig = 0; x.run = ([p], O, n) => { taped.push(...p.subarray(0, n)); }; };
+const isConst = (ch, id) => ch.graph.nodes.find(g => g.id === id).op === 'const';
 for (const ch of vectors.channels) {
   const boxes = [1, 2, 3].map(k => ['in' + k, `probe-in~ ${k}`]), cords = [];
   boxes.push(['tape', 'probe-out~']);
   if (ch.backend === 'gen') {
+    for (const op of compileGen(ch.genexpr, SR, 3, ch.graph.outputs.length).ops) measuredGen.add(op);
     boxes.push(['gen', { maxclass: 'gen.codebox~', code: ch.genexpr.replace(/\n/g, '\r\n'), numinlets: 3, numoutlets: ch.graph.outputs.length }]);
     cords.push(['in1', 'gen:0'], ['in2', 'gen:1'], ['in3', 'gen:2'], ['gen:' + ch.output, 'tape']);
   } else {
@@ -46,11 +49,15 @@ for (const ch of vectors.channels) {
     for (const g of ch.graph.nodes) {
       const id = src[g.id] = g.op === 'input' ? 'in' + g.index : 'n' + g.id;
       if (g.op === 'input') continue;
+      // constant minus or over signal is !-~ or !/~ in the recorded patch, with the inlets reversed
+      const reversed = (g.op === 'sub' || g.op === 'div') && isConst(ch, g.args[0]) && !isConst(ch, g.args[1]);
+      if (reversed) { boxes.push([id, '!' + MSP[g.op]]); cords.push([src[g.args[1]], `${id}:0`], [src[g.args[0]], `${id}:1`]); continue; }
       boxes.push([id, g.op === 'const' ? `sig~ ${g.value}` : MSP[g.op] + (g.op === 'delay' ? ` ${g.samples} ${g.samples}` : g.op === 'selector' ? ` ${g.args.length - 1}` : '')]);
       (g.args || []).forEach((a, k) => cords.push([src[a], `${id}:${k}`]));
     }
     cords.push([src[ch.graph.outputs[ch.output]], 'tape']);
   }
+  if (ch.backend === 'msp') for (const [, b] of boxes) if (!b.startsWith('probe-')) measured.add(b.split(' ')[0]);
   taped = [];
   render(engine(boxes, cords), vectors.length);
   const bad = ch.expect === 'exact'
@@ -58,6 +65,9 @@ for (const ch of vectors.channels) {
     : taped.every(v => v >= ch.expect.range[0] && v <= ch.expect.range[1]) && new Set(taped).size > 1 ? -1 : 0;
   check(`recording ${ch.name}`, bad < 0 && taped.length === vectors.length, `sample ${bad}: got ${taped[bad]}, Max ${ch.recorded[bad]}`);
 }
+
+same('MEASURED lists the recorded objects', [...MEASURED].sort(), [...measured].sort());
+same('MEASURED_GEN lists the recorded gen operators', [...MEASURED_GEN].sort(), [...measuredGen].sort());
 
 // ---- control objects
 
@@ -86,6 +96,40 @@ same('message arguments, commas', (() => { const e = engine([['m', { maxclass: '
   const e = engine([['m', { maxclass: 'message', text: '; tune 5' }], ['r', 'r tune'], ['s', 's tune'], ['p', 'print']], [['r', 'p']]);
   e.input('m'); e.deliver(e.nodes[2], 0, [6]);
   same('send, receive, and ; in a message', e.report().prints, ['print: 5', 'print: 6']);
+}
+
+// ---- box attributes and times
+
+const uses = (box, ...sent) => {
+  const e = engine([['x', box], ['p', 'print']], [['x', 'p']]);
+  for (const v of sent) e.deliver(e.nodes[0], 0, [v]);
+  const { prints, notes } = e.report();
+  return [prints.map(s => s.replace('print: ', '')), notes];
+};
+same('slider size', uses({ maxclass: 'slider', size: 1000 }, 900, 5000), [['900', '999'], []]);
+same('slider and dial default to 0..127', [uses({ maxclass: 'slider' }, 900), uses({ maxclass: 'dial' }, -3)], [[['127'], []], [['0'], []]]);
+same('dial mult and min', uses({ maxclass: 'dial', size: 11, mult: 10, min: 5 }, 3, 99), [['35', '105'], []]);
+same('number minimum and maximum', uses({ maxclass: 'number', minimum: 2, maximum: 10 }, 900, 1), [['10', '2'], []]);
+same('flonum maximum, and <none>', uses({ maxclass: 'flonum', minimum: '<none>', maximum: 0.5 }, 0.75, -9.5), [['0.5', '-9.5'], []]);
+check('floatoutput is noted', uses({ maxclass: 'slider', floatoutput: 1 })[1].length === 1);
+{
+  const e = engine([['m', 'metro @interval 20 @active 1'], ['p', 'print']], [['m', 'p']]);
+  render(e, 48 * 50);
+  const { prints, notes } = e.report();
+  same('metro @interval', [prints.length, notes], [3, []]);
+}
+for (const [box, inlet] of [['metro 4n', 1], ['metro @interval 4n', 1], ['delay 4n', 1], ['makenote 100 4n', 2]]) {
+  const e = engine([['x', box]], []), first = e.report().notes.length;
+  e.deliver(e.nodes[0], inlet, ['8n']);
+  same(`${box}: tempo-relative times are noted`, [first, e.report().notes.length], [1, 1]);
+}
+
+// ---- caveats
+
+same('a patch of recorded objects has no caveats', engine([['a', 'cycle~ 440'], ['b', '*~ 0.5']], [['a', 'b']]).caveats(), []);
+{
+  const e = engine([['m', 'metro 10'], ['l', 'line~'], ['g', { maxclass: 'gen.codebox~', code: 'out1 = in1 > 0 ? wrap(in1, 0, 1) : 0;', numinlets: 1, numoutlets: 1 }]], []);
+  same('caveats name unmeasured objects, gen operators and clocks', [[...e.unmeasured].sort(), e.caveats().length], [['gen ?:', 'gen wrap', 'line~', 'metro'], 2]);
 }
 
 // ---- wiring
@@ -137,6 +181,19 @@ same('fan-out runs right to left, then bottom to top', (() => {
   const e = engine([['a', '+ 1'], ['b', '+ 1']], [['a', 'b'], ['b', 'a']]);
   e.deliver(e.nodes[0], 0, [0]);
   check('an endless control loop stops', e.report().notes.some(n => n.startsWith('stack overflow')));
+}
+{
+  const e = engine([['a', 't b b'], ['m', 'metro 10'], ['p', 'print']], [['m', 'a'], ['a:0', 'a'], ['a:1', 'a'], ['m', 'p']]);
+  let sent = 0;
+  const deliver = e.deliver;
+  e.deliver = function (...args) { if (++sent > 1e5) throw new Error('the loop does not end'); return deliver.apply(this, args); };
+  let error = '', notes = [];
+  try {
+    e.deliver(e.nodes[1], 0, [1]);
+    for (let k = 0; k < 10; k++) { render(e, 480); notes.push(...e.report().notes); }
+  } catch (err) { error = err.message; }
+  same('a control loop with two cords stops, and is noted once', [error, notes.length], ['', 1]);
+  check('the clock outlives the loop', e.queue.length === 1);
 }
 {
   const e = engine([['b', 'delay 0']], [['b', 'b']]);
