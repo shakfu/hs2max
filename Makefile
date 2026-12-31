@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-web serve-web probe probe-fixture probe-vectors gen
+.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-web serve-web probe probe-fixture probe-vectors gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -69,7 +69,7 @@ web: $(MCABAL)/bin/mcabal
 	  -sMODULARIZE -sEXPORT_NAME=createMhs "-sEXPORTED_RUNTIME_METHODS=['FS','callMain']" -sINVOKE_RUN=0 \
 	  -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=5MB -Wno-address-of-packed-member -o "$(WEB)/mhs-hs2max.js"
 	rm "$(WEB)/mhs-hs2max.c"
-	cp -R lite/web/index.html lite/web/vendor "$(WEB)/"
+	cp -R lite/web/index.html lite/web/player.js lite/web/vendor "$(WEB)/"
 
 # build/dist/hs2max-lite: the MicroHs compiler with hs2max-lite embedded
 # (lite/dist/LiteMain.hs). `hs2max-lite Patch.hs` needs no C compiler. The default heap is
@@ -95,8 +95,13 @@ $(DIST)/hs2max-lite: $(MCABAL)/bin/mcabal $(DIST_SRC)
 	cd "$(MICROHS)" && $(CC) -O3 -DHEAP_CELLS=10000000 -include sys/wait.h -Isrc/runtime -Isrc/runtime/unix src/runtime/main.c src/runtime/eval.c "$(DIST)/hs2max-lite.c" -lm $(DIST_CFLAGS) -o "$(DIST)/hs2max-lite"
 	rm "$(DIST)/hs2max-lite.c"
 
-# Build each example of the playground with the browser compiler (Node).
-test-web:
+# Check the playground's patch player against the Max recordings (Node).
+test-player:
+	node lite/web/check-player.cjs
+
+# Build each example of the playground, and examples/lite, with the browser
+# compiler, and play it (Node).
+test-web: test-player
 	node lite/web/check.cjs build/web
 
 serve-web:

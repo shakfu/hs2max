@@ -10,6 +10,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - Browser playground (`lite/web`, `make web`): MicroHs compiled to WebAssembly with hs2max-lite embedded. The page compiles and runs a patch in about 1 s, draws it, and saves or copies the `.maxpat`. A fresh compiler instance runs each build instead of driving the MicroHs REPL, so no state carries between builds.
 
+- The playground plays the built patch (`lite/web/player.js`), in an AudioWorklet. It covers the objects that `gen` and `msp` emit, gen codeboxes, and about 100 common control and MSP objects ([list](lite/README.md#playing-a-patch)); the page names any it lacks. Boxes such as toggles and number boxes work in the drawing. `make test-player` compares it with every channel of `test/data/probe-vectors.json`, and `make test-web` plays each example. Play switches on a toggle that drives a `metro`, which Max leaves to a click. A plucked-string example was added.
+
 - The signal compiler moved to `Hs2Max.Lite.Expr`, in `hs2max-lite`, so both packages share it. It uses its own hash-keyed tree instead of `Data.Map`, which MicroHs's `base` lacks.
 
 - `cabal.project` lists both packages; `make test` and CI run `cabal test all`.

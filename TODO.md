@@ -18,6 +18,8 @@
 
 - The simulator runs at a fixed 48 kHz. Probes avoid this by feeding `samplerate / 4`. Expressions with absolute frequencies cannot be checked at other rates.
 
+- The playground's player has no `adc~` or `noteout`. Only the operators of `gen` and `msp` are checked against Max; a probe of `metro`, `line~`, `lores~` and the other objects would check the rest.
+
 - Noise matches Max only in range. A probe cannot check it sample by sample.
 
 ## Tooling
