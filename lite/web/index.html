@@ -28,7 +28,9 @@ h1 small{font-weight:400;font-size:14px;color:var(--dim);letter-spacing:0;margin
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 button,select{font:inherit;font-size:15px;min-height:40px;border-radius:4px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
 button:hover,select:hover{border-color:var(--dim)}
-button:focus-visible,select:focus-visible,input:focus-visible,.pbox:focus-visible,.live:focus-visible,label:focus-within{outline:2px solid var(--sig);outline-offset:2px}
+header a{color:var(--sig);font-size:15px;line-height:40px;padding:0 4px;border-radius:4px}
+header a:hover{color:var(--ink)}
+a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible,.pbox:focus-visible,.live:focus-visible,label:focus-within{outline:2px solid var(--sig);outline-offset:2px}
 button.go{background:var(--sig);color:#1b1d10;border-color:var(--sig);font-weight:900}
 button:disabled{opacity:.5;cursor:default}
 label.chk{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dim);min-height:40px;padding:0 4px;border-radius:4px}
@@ -96,6 +98,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
     <label class="chk"><input type="checkbox" id="arrange" checked> Arrange</label>
     <button id="copy" disabled>Copy JSON</button>
     <button id="save" disabled>Save .maxpat</button>
+    <a href="https://github.com/shakfu/hs2max" target="_blank" rel="noopener">hs2max on GitHub</a>
   </div>
 </header>
 <main>

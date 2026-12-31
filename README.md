@@ -1,8 +1,8 @@
 # hs2max
 
-hs2max provides for functional and strongly-typed Max/MSP patch generation in Haskell. A patch is a program: each box is a value, `~>` draws a patchline, and signal expressions compile to a gen~ codebox or an MSP subpatcher. Broken patchlines are reported before Max opens the patch.
+hs2max generates Max/MSP patches in Haskell, with typed ports. A patch is a program: each box is a value, `~>` draws a patchline, and signal expressions compile to a gen~ codebox or an MSP subpatcher. Broken patchlines are reported before Max opens the patch.
 
-One its coolest features is the [online playground](https://shakfu.github.io/hs2max/) which provide a way to edit, generate, visualize and listen to Max patches compiled by hs2max-lite -- all made possible by MicroHs being compileablie to WebAssembly.
+The [online playground](https://shakfu.github.io/hs2max/) edits, builds, draws and plays Max patches in the browser. It runs hs2max-lite, which is possible because MicroHs compiles to WebAssembly.
 
 There are two implementations. They share the 873 objects and the signal compiler, and write the same JSON for the same patch.
 
@@ -263,7 +263,7 @@ Because of the last row, the random tests compare MSP with `simulateMSP`, which 
 
 The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order, and `hi` when `lo > hi`; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1. For `msp`: output k leaves outlet k, and Max numbers outlets by x, not creation order.
 
-To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 50 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `Hs2Max.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording.
+To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 68 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `Hs2Max.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording; run `make probe-vectors` after it, or `make test` fails on stale vectors.
 
 ### Where the types stop
 
@@ -375,12 +375,14 @@ make test-mhs   # lite-spec under the vendored MicroHs
 make hs2max-lite  # writes build/dist/hs2max-lite
 make check-lite   # checks build/dist/hs2max-lite runs alone; reports size and timings
 make demo-lite  # writes build/out/lite-synth.maxpat with MicroHs
-make test-web   # builds each playground example with the wasm compiler and plays it (Node), then uses the page in headless Chrome
+make web    # writes build/web, the browser playground; needs emscripten
+make test-web   # after make web: builds and plays each playground example (Node), then uses the page in headless Chrome
 make test-player  # checks the playground's player against the Max recordings (Node)
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max
 make probe  # writes build/out/probe.maxpat; open it in Max, then make test
 make player-probe  # writes build/out/player-probe.maxpat; open it in Max, then make player-probe-fixture
 make probe-fixture  # copy the recording's tested frames to test/data/probe.wav
+make probe-vectors  # after make probe-fixture: rewrite test/data/probe-vectors.json from it
 make gen    # regenerate bindings after a py2max upgrade
 ```
 
