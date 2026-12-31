@@ -41,10 +41,10 @@ More programs are in [examples/lite](../examples/lite/README.md).
 
 ## Install
 
-Each `lite-v*` release has the `hs2max-lite` executable in an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
+Each release has the `hs2max-lite` executable in an archive for `linux-x86_64`, `linux-arm64` and `macos-universal` (arm64 and x86_64), with `SHA256SUMS`:
 
 ```text
-curl -L https://github.com/shakfu/hs2max/releases/download/lite-vX.Y.Z/hs2max-lite-macos-universal.tar.gz | tar xz
+curl -L https://github.com/shakfu/hs2max/releases/download/X.Y.Z/hs2max-lite-macos-universal.tar.gz | tar xz
 ./hs2max-lite-macos-universal/hs2max-lite Synth.hs
 ```
 

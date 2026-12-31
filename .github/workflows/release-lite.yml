@@ -1,4 +1,4 @@
-# Push a tag lite-vX.Y.Z to build hs2max-lite for each platform and publish
+# Push a tag X.Y.Z to build hs2max-lite for each platform and publish
 # the archives and SHA256SUMS as a GitHub release.
 name: release-lite
 
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'lite-v*'
+      - '[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: read
@@ -36,5 +36,5 @@ jobs:
           sha256sum -- *.tar.gz > SHA256SUMS
           cat SHA256SUMS
           gh release create "$TAG" ./*.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" \
-            --title "hs2max-lite ${TAG#lite-v}" \
-            --notes "hs2max-lite ${TAG#lite-v}: the MicroHs compiler with hs2max-lite embedded. Run \`hs2max-lite Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."
+            --title "hs2max-lite $TAG" \
+            --notes "hs2max-lite $TAG: the MicroHs compiler with hs2max-lite embedded. Run \`hs2max-lite Patch.hs\`; no C compiler or Haskell toolchain needed. See lite/README.md#install for install steps and checksums."
