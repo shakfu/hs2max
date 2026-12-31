@@ -17,6 +17,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The Bach example sends its notes from a `message` box. In Max, `loadmess` sends at most 256 items, so bars 17 to 19 lost their notes. The player now has the same limit, and says so.
 
 - The playground links to the project on GitHub.
+- A playground example with the instruments of 1980s synth-pop: a sequenced bass, a drum machine, a pad and a lead with echo, entering one by one. The tune is original.
+
+- A playground example with a heavy sequenced synth bass, over a kick, hi-hat, snare, choir pad and sequencer line. Its patterns are text, one character per sixteenth. The tune is original.
+
+- A playground example that plays the chorus of Irving Berlin's "Puttin' on the Ritz" (1929) on synthesizers, with sliders for tempo, swing, key, brightness and year. The year slider goes back to a 1929 gramophone. The song is in the public domain in the US, but not in every country.
 
 - Six playground examples: a drum machine with patterns as text, an acid bass, FM bells with a stereo echo, two players that drift apart, a Shepard tone, and an instrument played with sliders.
 
