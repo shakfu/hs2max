@@ -1,6 +1,6 @@
 cabal-version:      3.0
 name:               hs2max
-version:            0.1.0.0
+version:            0.2.0.0
 synopsis:           Typed Max/MSP patch generation on top of py2max
 license:            MIT
 license-file:       LICENSE

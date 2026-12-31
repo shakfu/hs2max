@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added
 
 - `hs2max-lite` (`lite/`, [guide](lite/README.md)): a second package that keeps each box's ports in a value. It needs only `base` and `RankNTypes`, so MicroHs compiles it; `mcabal install` installs it. MicroHs has no `DataKinds` or type families, so `build` reports bad cords, with hs2max's messages. Using a box from another patcher is still a compile error. It covers objects, subpatchers, variadic objects and signal expressions (`gen`, `msp`), but not the simulator or probes.
@@ -17,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - The Bach example sends its notes from a `message` box. In Max, `loadmess` sends at most 256 items, so bars 17 to 19 lost their notes. The player now has the same limit, and says so.
 
 - The playground links to the project on GitHub.
+
 - A playground example with the instruments of 1980s synth-pop: a sequenced bass, a drum machine, a pad and a lead with echo, entering one by one. The tune is original.
 
 - A playground example with a heavy sequenced synth bass, over a kick, hi-hat, snare, choir pad and sequencer line. Its patterns are text, one character per sixteenth. The tune is original.
