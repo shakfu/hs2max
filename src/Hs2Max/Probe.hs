@@ -26,6 +26,7 @@ module Hs2Max.Probe
   , probes
   , channels
   , probePatch
+  , recordChannels
   , Wav (..)
   , readWav
   , checkChannel
@@ -313,17 +314,23 @@ probePatch wavPath = do
     | p <- probes
     ]
   mapM_ feed (nubOrd (map fst outs))
+  recordChannels wavPath (stim, 0) (stim, 3) outs
+
+-- | Record an impulse (channel 1) and signals from DSP start on; write a
+-- float WAV to @wavPath@ (absolute) when the signal @done@ rises.
+recordChannels :: FilePath -> (BoxId, Int) -> (BoxId, Int) -> [(BoxId, Int)] -> Patch s ()
+recordChannels wavPath imp doneSig outs = do
   let nCh = length outs + 1
       recText = "record~ probe " <> T.pack (show nCh)
   rec <- addBox "newobj" nCh 1 (boxWidthFor 12 nCh recText, 22) (Just recText) (KM.fromList ["outlettype" .= ["signal" :: Text]])
-  addLine (stim, 0) (rec, 0)
+  addLine imp (rec, 0)
   mapM_ (\(k, src) -> addLine src (rec, k)) (zip [1 ..] outs)
   buf <- O.buffer_ ["probe", 1000, fromIntegral nCh]
   start <- O.loadbang [] >- trigger (TBang :& TBang :& HNil)
   dsp <- message "; dsp start"
   one <- message "1"
   done <- O.edge_ []
-  addLine (stim, 3) (nodeId done, 0)
+  addLine doneSig (nodeId done, 0)
   write <- message ("samptype float32, writewave " <> atomText (ASym (T.pack wavPath)))
   out @1 start ~> dsp
   out @0 start ~> one

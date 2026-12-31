@@ -2,7 +2,7 @@
 // Every channel of test/data/probe-vectors.json must match what Max recorded;
 // the control objects, the scheduler and the patch wiring have cases below.
 const fs = require('fs'), path = require('path');
-const { Engine, OBJECTS, MEASURED, MEASURED_GEN, compileGen } = require('./player.js');
+const { Engine, OBJECTS, MEASURED, MEASURED_GEN, APPROXIMATE, compileGen } = require('./player.js');
 const SR = 48000;
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => { if (ok) passed++; else { failed++; console.log(`FAIL ${name} ${detail}`); } };
@@ -66,6 +66,46 @@ for (const ch of vectors.channels) {
   check(`recording ${ch.name}`, bad < 0 && taped.length === vectors.length, `sample ${bad}: got ${taped[bad]}, Max ${ch.recorded[bad]}`);
 }
 
+// Objects with memory, which the player probe sends one message: that does not show the rest of what they do.
+const ONE_VALUE = new Set(['loadmess', 'int', 'float', 'change', 'split', 'random', 'counter']);
+// The player probe (app/PlayerProbe.hs): Max and the player run one patch, and each
+// channel of record~ must match. A channel is named by the boxes that lead to it.
+{
+  const data = path.join(__dirname, '../../test/data'), doc = JSON.parse(fs.readFileSync(path.join(data, 'player-probe.maxpat'), 'utf8'));
+  const wav = fs.readFileSync(path.join(data, 'player-probe.wav')); // written by trim_probe.py: a 44-byte header, then float32
+  const n = wav.readUInt16LE(22), rate = wav.readUInt32LE(24), frames = (wav.length - 44) / 4 / n;
+  const max = Array.from({ length: n }, (_, c) => Array.from({ length: frames }, (_, t) => wav.readFloatLE(44 + 4 * (t * n + c))));
+  const got = Array.from({ length: n }, () => []);
+  OBJECTS['record~'] = x => { x.in = Array(n).fill(0); x.nsig = 0; x.run = (I, O, m) => I.forEach((b, c) => got[c].push(...b.subarray(0, m))); };
+  const e = new Engine(doc, rate);
+  render(e, 8192);
+  const boxes = new Map(doc.patcher.boxes.map(({ box: b }) => [b.id, b])), lines = doc.patcher.lines.map(l => l.patchline);
+  const rec = [...boxes.values()].find(b => /^record~/.test(b.text)).id, stim = lines.find(l => l.destination[0] === rec && l.destination[1] === 0).source[0];
+  const chain = id => id === stim ? [] : [...new Set(lines.filter(l => l.destination[0] === id).flatMap(l => chain(l.source[0]))), boxes.get(id)];
+  const label = b => b.code ? b.code.replace(/unused_in\d = in\d;/g, '').trim().replace(/\s+/g, ' ') : b.text || `${b.maxclass} ${['size', 'mult', 'min', 'minimum', 'maximum', 'floatoutput'].filter(k => k in b).map(k => `@${k} ${b[k]}`).join(' ')}`.trim();
+  const rise = c => c.findIndex(v => v > 0.5), from = rise(max[0]), at = rise(got[0]);
+  for (let c = 1; c < n; c++) {
+    const l = lines.find(l => l.destination[0] === rec && l.destination[1] === c), used = chain(l.source[0]);
+    const name = used.length ? used.map(label).join(' > ') : `stimulus ${l.source[1] + 1}`;
+    const want = max[c].slice(from), mine = got[c].slice(at, at + want.length);
+    if (used.some(b => APPROXIMATE.has((b.text || '').split(' ')[0]))) {
+      // One 100 Hz period, less its mean. The corners of saw~, rect~ and tri~, and saw~'s slow drift, may differ.
+      if (!used.some(b => b.text === '*~ 0.1')) continue;
+      const flat = xs => { const w = xs.slice(100, 580), m = w.reduce((a, v) => a + v, 0) / 480; return w.map(v => v - m); };
+      const a = flat(want), b = flat(mine), near = a.filter((v, t) => Math.abs(v - b[t]) < 0.06).length;
+      check(`player probe: ${name}`, near > 0.9 * 480, `${near} of 480 samples are near`);
+      continue;
+    }
+    const bad = want.findIndex((w, t) => !(w === mine[t] || (Number.isNaN(w) && Number.isNaN(mine[t])) || Math.abs(w - mine[t]) <= 1e-4 * Math.max(1, Math.abs(w))));
+    check(`player probe: ${name}`, bad < 0, `sample ${bad}: got ${mine.slice(bad, bad + 4)}, Max ${want.slice(bad, bad + 4)}`);
+    if (bad >= 0) continue;
+    for (const b of used) {
+      if (b.code) for (const op of compileGen(b.code, rate, 3, 1).ops) measuredGen.add(op);
+      else if (b.text && !ONE_VALUE.has(b.text.split(' ')[0])) measured.add(b.text.split(' ')[0]);
+    }
+  }
+  delete OBJECTS['record~'];
+}
 same('MEASURED lists the recorded objects', [...MEASURED].sort(), [...measured].sort());
 same('MEASURED_GEN lists the recorded gen operators', [...MEASURED_GEN].sort(), [...measuredGen].sort());
 
@@ -78,7 +118,7 @@ same('pack', talk('pack 0 0.5', 1, [[1, 7.5], [0, 3.9], [0, 1, 2]]), ['0: 3 7.5'
 same('unpack', talk('unpack 0 0.5 x', 3, [[0, 1.5, 2.5, 'q']]), ['2: q', '1: 2.5', '0: 1']);
 same('+ is int without a float argument', talk('+ 60', 1, [[0, 1.9], [1, 2], [0, 'bang']]), ['0: 61', '0: 3']);
 same('+ with a float argument', talk('+ 0.5', 1, [[0, 1]]), ['0: 1.5']);
-same('/ of ints, and by 0', talk('/ 2', 1, [[0, 7], [1, 0], [0, 7]]), ['0: 3', '0: 0']);
+same('/ of ints, and by 0', talk('/ 2', 1, [[0, 7], [1, 0], [0, 7]]), ['0: 3', '0: 7']);
 same('counter 2', talk('counter 2', 1, [[0, 'bang'], [0, 'bang'], [0, 'bang'], [0, 'bang']]), ['0: 0', '0: 1', '0: 2', '0: 0']);
 same('counter carry', talk('counter 1', 3, [[0, 'bang'], [0, 'bang'], [0, 'bang']]), ['0: 0', '2: 1', '0: 1', '2: 0', '0: 0']);
 same('counter 2 0 2 goes both ways', talk('counter 2 0 2', 1, Array(6).fill([0, 'bang'])), [0, 1, 2, 1, 0, 1].map(v => '0: ' + v));
@@ -111,7 +151,7 @@ same('slider and dial default to 0..127', [uses({ maxclass: 'slider' }, 900), us
 same('dial mult and min', uses({ maxclass: 'dial', size: 11, mult: 10, min: 5 }, 3, 99), [['35', '105'], []]);
 same('number minimum and maximum', uses({ maxclass: 'number', minimum: 2, maximum: 10 }, 900, 1), [['10', '2'], []]);
 same('flonum maximum, and <none>', uses({ maxclass: 'flonum', minimum: '<none>', maximum: 0.5 }, 0.75, -9.5), [['0.5', '-9.5'], []]);
-check('floatoutput is noted', uses({ maxclass: 'slider', floatoutput: 1 })[1].length === 1);
+same('floatoutput', uses({ maxclass: 'slider', floatoutput: 1, size: 1 }, 0.25, 3), [['0.25', '1'], []]);
 {
   const e = engine([['m', 'metro @interval 20 @active 1'], ['p', 'print']], [['m', 'p']]);
   render(e, 48 * 50);
@@ -129,7 +169,7 @@ for (const [box, inlet] of [['metro 4n', 1], ['metro @interval 4n', 1], ['delay 
 same('a patch of recorded objects has no caveats', engine([['a', 'cycle~ 440'], ['b', '*~ 0.5']], [['a', 'b']]).caveats(), []);
 {
   const e = engine([['m', 'metro 10'], ['l', 'line~'], ['g', { maxclass: 'gen.codebox~', code: 'out1 = in1 > 0 ? wrap(in1, 0, 1) : 0;', numinlets: 1, numoutlets: 1 }]], []);
-  same('caveats name unmeasured objects, gen operators and clocks', [[...e.unmeasured].sort(), e.caveats().length], [['gen ?:', 'gen wrap', 'line~', 'metro'], 2]);
+  same('caveats name unmeasured objects and clocks', [[...e.unmeasured].sort(), e.caveats().length], [['line~', 'metro'], 2]);
 }
 
 // ---- wiring

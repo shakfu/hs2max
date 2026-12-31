@@ -83,6 +83,9 @@ one-sample `delay`, so the output matches `phasor~` except at a wrap.
 - `range`: every sample lies in `[lo, hi]` and not all are equal. Noise
   generators differ, so only the range is compared.
 
+The playground's player has a second recording for objects outside these
+expressions: [player-probe.md](player-probe.md).
+
 ## Provenance
 
 Recorded by `make probe` in Max 9, at 48 kHz. The recording

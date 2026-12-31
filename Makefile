@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors gen
+.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors player-probe player-probe-fixture gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -125,6 +125,17 @@ probe-fixture:
 # as test data for other implementations (docs/dev/probe-vectors.md).
 probe-vectors:
 	cabal run -v0 hs2max-probe -- vectors test/data/probe.wav test/data/probe-vectors.json
+
+# Write build/out/player-probe.maxpat; opening it in Max writes
+# player-probe.wav, which records objects of the playground's player.
+player-probe:
+	cabal run hs2max-probe -- player
+
+# Copy the recording's compared frames, and the patch that made it, to
+# test/data for make test-player. The patch's WAV path is made relative.
+player-probe-fixture:
+	python3 -I scripts/trim_probe.py build/out/player-probe.wav test/data/player-probe.wav 16 640
+	sed 's|$(CURDIR)/build/out/||g' build/out/player-probe.maxpat > test/data/player-probe.maxpat
 
 # Regenerate src/Hs2Max/Objects.hs and test/data/oracle.json from py2max.
 gen:

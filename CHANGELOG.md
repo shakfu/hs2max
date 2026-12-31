@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - The playground names the objects and gen operators a playing patch uses that have no Max recording. `make test-player` keeps that list equal to `probe-vectors.json`, and now replays `!-~` and `!/~` as recorded instead of as `-~` and `/~`.
 
+- `make player-probe` writes a patch that Max records and the player also runs; `make test-player` compares the two in 177 channels ([details](docs/dev/player-probe.md)). It found these errors in the player, now fixed: `pow~` had its operands swapped; `saw~`, `rect~` and `tri~` were 6 dB too loud and started at the wrong phase; gen `?:` ran only the chosen branch, which froze a `phasor` in the other; `scale` with an exponent used the curve of `@classic 0`; an int division by 0 gave 0, where Max divides by 1.
+
 - `make test-page` loads the playground in headless Chrome, plays a patch and uses its boxes. `make test-web` runs it, so a page whose script fails is not deployed; the Node checks never run that script.
 
 - The signal compiler moved to `Hs2Max.Lite.Expr`, in `hs2max-lite`, so both packages share it. It uses its own hash-keyed tree instead of `Data.Map`, which MicroHs's `base` lacks.

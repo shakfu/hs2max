@@ -10,6 +10,7 @@ extra-doc-files:    README.md
 extra-source-files: test/data/*.maxpat
                     test/data/oracle.json
                     test/data/probe.wav
+                    test/data/player-probe.wav
                     test/data/probe-vectors.json
                     test/fail/*.hs
                     test/pass/*.hs
@@ -56,6 +57,7 @@ executable hs2max-probe
   import:           shared
   hs-source-dirs:   app
   main-is:          Probe.hs
+  other-modules:    PlayerProbe
   build-depends:    hs2max
                   , directory
                   , filepath

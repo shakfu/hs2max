@@ -377,6 +377,7 @@ make test-web   # builds each playground example with the wasm compiler and play
 make test-player  # checks the playground's player against the Max recordings (Node)
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max
 make probe  # writes build/out/probe.maxpat; open it in Max, then make test
+make player-probe  # writes build/out/player-probe.maxpat; open it in Max, then make player-probe-fixture
 make probe-fixture  # copy the recording's tested frames to test/data/probe.wav
 make gen    # regenerate bindings after a py2max upgrade
 ```

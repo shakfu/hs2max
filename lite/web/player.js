@@ -10,7 +10,7 @@
 //   is a constant signal.
 // - Subpatcher ports are numbered by x.
 // - The signal operators hs2max compiles to follow test/data/probe-vectors.json,
-//   recorded in Max. The other objects follow their reference pages, and
+//   recorded in Max, and more objects follow player-probe.wav. The other objects follow their reference pages, and
 //   caveats() names those a patch uses.
 //
 // One difference: a block is split where a control event falls, so metro and
@@ -21,9 +21,11 @@ const VEC = 64; // the longest run of samples between two control checks
 const MAX_DEPTH = 400; // nested messages before "stack overflow"
 const MAX_EVENTS = 20000; // scheduled events in one process() call
 const TAU = 2 * Math.PI;
-// The objects and gen operators in test/data/probe-vectors.json; check-player.cjs keeps these equal to it.
-const MEASURED = new Set(['sig~', '+~', '-~', '*~', '/~', '!-~', '!/~', 'minimum~', 'maximum~', 'tanh~', 'sqrt~', 'mtof~', 'clip~', '>~', '<~', '==~', '!=~', 'selector~', 'cycle~', 'phasor~', 'noise~', 'delay~', 'biquad~', 'slide~', 'gen.codebox~']);
-const MEASURED_GEN = new Set(['add', 'sub', 'mul', 'div', 'neg', 'min', 'max', 'tanh', 'sqrt', 'mtof', 'clip', 'gt', 'lt', 'eq', 'switch', 'cycle', 'phasor', 'noise']);
+// The objects and gen operators that match recordings in test/data; check-player.cjs keeps these equal to them.
+const MEASURED = new Set(['!-', '!-~', '!/', '!/~', '!=', '!=~', '%', '%~', '&&', '*', '*~', '+', '+~', '-', '-~', '/', '/~', '<', '<=', '<=~', '<~', '==', '==~', '>', '>=', '>=~', '>~', 'abs', 'abs~', 'atodb', 'atodb~', 'biquad~', 'clip', 'clip~', 'cos~', 'cycle~', 'dbtoa', 'dbtoa~', 'delay~', 'delta~', 'ftom', 'ftom~', 'gate~', 'gen.codebox~', 'lores~', 'maximum', 'maximum~', 'minimum', 'minimum~', 'mtof', 'mtof~', 'noise~', 'onepole~', 'phasor~', 'pow', 'pow~', 'rampsmooth~', 'sah~', 'scale', 'selector~', 'sig~', 'slide~', 'sqrt', 'sqrt~', 'tanh~', 'tapin~', 'tapout~', 'trunc~', '||']);
+// Measured, but only close: see the comment at saw~.
+const APPROXIMATE = new Set(['saw~', 'rect~', 'tri~']);
+const MEASURED_GEN = new Set(['Param', 'abs', 'acos', 'add', 'and', 'asin', 'atan', 'atan2', 'atodb', 'bool', 'ceil', 'clamp', 'clip', 'cos', 'cosh', 'cycle', 'dbtoa', 'delta', 'div', 'eq', 'exp', 'exp2', 'floor', 'fold', 'fract', 'ftom', 'gt', 'gte', 'if', 'ln', 'log', 'log10', 'log2', 'lt', 'lte', 'max', 'min', 'mix', 'mod', 'mtof', 'mul', 'neg', 'neq', 'noise', 'not', 'or', 'phasor', 'pow', 'sign', 'sin', 'sinh', 'sqrt', 'sub', 'switch', 'tan', 'tanh', 'trunc', 'wrap']);
 
 // ---- small numeric helpers, shared by MSP objects and gen
 
@@ -43,9 +45,9 @@ const fold = (x, lo, hi) => { const [a, b] = lo < hi ? [lo, hi] : [hi, lo]; if (
 const GEN_PURE = {
   abs: [1, Math.abs], sqrt: [1, Math.sqrt], tanh: [1, Math.tanh], sinh: [1, Math.sinh], cosh: [1, Math.cosh],
   sin: [1, Math.sin], cos: [1, Math.cos], tan: [1, Math.tan], asin: [1, Math.asin], acos: [1, Math.acos], atan: [1, Math.atan], atan2: [2, Math.atan2],
-  exp: [1, Math.exp], exp2: [1, x => 2 ** x], ln: [1, Math.log], log: [1, Math.log], log2: [1, Math.log2], log10: [1, Math.log10], pow: [2, Math.pow],
+  exp: [1, Math.exp], exp2: [1, x => 2 ** x], ln: [1, Math.log], log: [1, Math.log], log2: [1, Math.log2], log10: [1, Math.log10], pow: [2, (a, b) => { const y = a ** b; return Number.isFinite(y) ? y : 0; }],
   floor: [1, Math.floor], ceil: [1, Math.ceil], trunc: [1, Math.trunc], fract: [1, x => x - Math.trunc(x)], sign: [1, Math.sign],
-  mtof: [1, mtof], ftom: [1, ftom], dbtoa: [1, dbtoa], atodb: [1, atodb],
+  mtof: [1, mtof], ftom: [1, f => 69 + 12 * Math.log2(f / 440)], dbtoa: [1, dbtoa], atodb: [1, atodb],
   min: [2, Math.min], max: [2, Math.max], clip: [3, clip], clamp: [3, clip], wrap: [3, wrap], fold: [3, fold],
   add: [2, (a, b) => a + b], sub: [2, (a, b) => a - b], mul: [2, (a, b) => a * b], div: [2, div], mod: [2, mod], neg: [1, x => -x],
   gt: [2, (a, b) => a > b ? 1 : 0], lt: [2, (a, b) => a < b ? 1 : 0], gte: [2, (a, b) => a >= b ? 1 : 0], lte: [2, (a, b) => a <= b ? 1 : 0],
@@ -113,9 +115,8 @@ function compileGen(code, sr, nIn, nOut) {
   function ternary() {
     const c = binary(0);
     if (!peek('?')) return c;
-    ops.add('?:');
     next(); const a = ternary(); eat(':'); const b = ternary();
-    return `(${c}!==0?${a}:${b})`;
+    return call('switch', [c, a, b]); // gen runs both branches, so a phasor in either keeps going
   }
   function binary(level) {
     if (level === GEN_BINARY.length) return unary();
@@ -329,7 +330,8 @@ def('toggle', x => {
   x.click = () => x.msg(0, BANG);
 });
 def('button', x => { x.msg = () => { x.flash(); x.out(0, BANG); }; x.click = () => x.msg(0, BANG); });
-// Max: a number box holds minimum..maximum; a slider holds 0..size-1 and sends v * mult + min.
+// Max: a number box holds minimum..maximum. A slider holds 0..size-1 and sends v * mult + min, rounded;
+// with floatoutput it holds 0..size and does not round.
 const numberBox = (fix, send = v => v) => x => {
   let v = fix(0, x.box);
   const set = n => { v = fix(n, x.box); x.show(v); };
@@ -341,12 +343,13 @@ const numberBox = (fix, send = v => v) => x => {
     x.out(0, [send(v, x.box)]);
   };
   x.click = n => { if (isNum(n)) x.msg(0, [n]); };
-  if (x.box.floatoutput) x.note(`${x.name}: floatoutput is ignored; it sends whole numbers`);
 };
 const bounded = (v, b) => clip(v, numOr(b.minimum, -Infinity), numOr(b.maximum, Infinity));
 def('number', numberBox((v, b) => Math.trunc(bounded(v, b))));
 def('flonum', numberBox(bounded));
-def('slider dial', numberBox((v, b) => clip(Math.trunc(v), 0, Math.max(0, numOr(b.size, 128) - 1)), (v, b) => Math.trunc(v * numOr(b.mult, 1) + numOr(b.min, 0))));
+def('slider dial', numberBox(
+  (v, b) => b.floatoutput ? clip(v, 0, numOr(b.size, 128)) : clip(Math.trunc(v), 0, Math.max(0, numOr(b.size, 128) - 1)),
+  (v, b) => { const y = v * numOr(b.mult, 1) + numOr(b.min, 0); return b.floatoutput ? y : Math.round(y); }));
 def('message', x => {
   let text = x.box.text || '';
   const set = m => { text = m.map(show).join(' '); x.showText(text); };
@@ -510,6 +513,7 @@ const store = fix => (x, a) => {
 def('int i', store(Math.trunc));
 def('float f', store(v => v));
 // A box with an int argument, or none, computes on ints, as Max does.
+// An int divisor of 0 acts as 1.
 const binary = (f, dflt = 0) => (x, a) => {
   const fix = a.float[0] ? v => v : Math.trunc;
   let l = 0, r = fix(numOr(a[0], dflt));
@@ -517,7 +521,7 @@ const binary = (f, dflt = 0) => (x, a) => {
     if (i === 1) { r = fix(numOr(m[0], r)); return; }
     if (isNum(m[0])) l = fix(m[0]); else if (m[0] !== 'bang') return;
     if (isNum(m[1])) r = fix(m[1]);
-    x.out(0, [fix(f(l, r))]);
+    x.out(0, [fix(f(l, dflt === 1 && !a.float[0] && r === 0 ? 1 : r))]);
   };
 };
 const BINARY = {
@@ -531,7 +535,7 @@ const unary = f => (x, a) => {
   x.msg = (i, m) => { if (m.every(isNum)) last = m; else if (m[0] !== 'bang') return; x.out(0, last.map(v => f(v, a))); };
 };
 def('abs', unary(Math.abs));
-def('sqrt', unary(v => v < 0 ? 0 : Math.sqrt(v)));
+def('sqrt', unary(Math.sqrt));
 def('mtof', unary(mtof));
 def('ftom', unary((v, a) => a.float[0] ? ftom(v) : Math.round(ftom(v))));
 def('dbtoa', unary(dbtoa));
@@ -544,14 +548,20 @@ def('clip', (x, a) => {
   const v = [0, numOr(a[0], 0), numOr(a[1], 0)];
   x.msg = (i, m) => { if (!m.every(isNum)) return; if (i > 0) v[i] = m[0]; else x.out(0, m.map(u => clip(u, v[1], v[2]))); };
 });
+// With an exponent above 1, scale's default is classic mode. Its curve is fitted to Max: the formula on the
+// reference page gives other values. @classic 0 is a power of the scaled input.
 def('scale', (x, a) => {
+  const classic = !x.attrs.has('classic') || x.attrs.get('classic')[0] === 1;
+  if (classic || x.attrs.get('classic')[0] === 0) x.attrs.delete('classic');
   const p = [0, 127, 0, 1, 1].map((d, k) => numOr(a[k], d)), fix = a.length === 0 || a.float.some(Boolean) ? v => v : Math.trunc;
   let last = 0;
   x.msg = (i, m) => {
     if (i > 0) { p[i - 1] = numOr(m[0], p[i - 1]); return; }
     last = numOr(m[0], last);
-    const u = div(last - p[0], p[1] - p[0]);
-    x.out(0, [fix(p[2] + (p[3] - p[2]) * (p[4] === 1 ? u : Math.sign(u) * Math.abs(u) ** p[4]))]);
+    let u = div(last - p[0], p[1] - p[0]);
+    if (!classic) u = Math.sign(u) * Math.abs(u) ** p[4];
+    else if (p[4] > 1) u = last === 0 && p[0] === 0 ? 0 : p[4] ** (Math.sign(p[1] - p[0]) * (last + Math.abs(p[0]) - Math.abs(p[1] - p[0])));
+    x.out(0, [fix(p[2] + (p[3] - p[2]) * u)]);
   };
 });
 def('change', (x, a) => {
@@ -633,12 +643,13 @@ const MAP2 = {
   'minimum~': Math.min, 'maximum~': Math.max,
 };
 const MAP1 = {
-  'abs~': Math.abs, 'sqrt~': v => v < 0 ? 0 : Math.sqrt(v), 'tanh~': Math.tanh, 'mtof~': mtof, 'ftom~': ftom, 'dbtoa~': dbtoa, 'atodb~': atodb,
+  'abs~': Math.abs, 'sqrt~': v => v < 0 ? 0 : Math.sqrt(v), 'tanh~': Math.tanh, 'mtof~': mtof, 'ftom~': f => f > 0 ? ftom(f) : 0, 'dbtoa~': dbtoa, 'atodb~': atodb,
   'cos~': v => Math.cos(TAU * v), 'trunc~': Math.trunc,
 };
 for (const [n, f] of Object.entries(MAP2)) def(n, map2(f));
 for (const [n, f] of Object.entries(MAP1)) def(n, map1(f));
-def('pow~', (x, a) => { x.in = [0, numOr(a[0], 0)]; x.run = ([b, e], [o], n) => { for (let t = 0; t < n; t++) o[t] = b[t] ** e[t]; }; });
+// the exponent is at the left inlet, the base at the right
+def('pow~', (x, a) => { x.in = [0, numOr(a[0], 0)]; x.run = ([e, b], [o], n) => { for (let t = 0; t < n; t++) { const y = b[t] ** e[t]; o[t] = Number.isFinite(y) ? y : 0; } }; });
 def('sig~', (x, a) => { x.in = [numOr(a[0], 0)]; x.run = ([p], [o], n) => { for (let t = 0; t < n; t++) o[t] = p[t]; }; });
 def('clip~', (x, a) => { x.in = [0, numOr(a[0], 0), numOr(a[1], 0)]; x.run = ([p, lo, hi], [o], n) => { for (let t = 0; t < n; t++) o[t] = clip(p[t], lo[t], hi[t]); }; });
 def('selector~', (x, a) => {
@@ -667,16 +678,18 @@ def('phasor~', (x, a) => {
   // subtracts 1 once when the phase passes 1, as measured: it can output 1
   x.run = ([f], [o], n) => { for (let t = 0; t < n; t++) { o[t] = p; const q = p + f[t] / x.sr; p = !Number.isFinite(q) ? 0 : q > 1 ? q - 1 : q < 0 ? q - Math.floor(q) : q; } };
 });
-// Rounds the corners of a step at phase 0 over one sample each side.
+// saw~, rect~ and tri~ swing between -0.5 and 0.5, and advance the phase before they output. Max rounds their
+// corners with a longer curve, and takes about 0.1 s to settle around 0; the player does neither.
+// blep rounds a step at phase 0 over one sample each side.
 const blep = (p, dt) => { if (dt <= 0) return 0; if (p < dt) { const u = p / dt; return u + u - u * u - 1; } if (p > 1 - dt) { const u = (p - 1) / dt; return u * u + u + u + 1; } return 0; };
 const shape = (duty, f) => (x, a) => {
   let p = 0;
   x.in = duty === null ? [numOr(a[0], 0)] : [numOr(a[0], 0), numOr(a[1], duty)];
-  x.run = ([fr, d], [o], n) => { for (let t = 0; t < n; t++) { const dt = Math.min(0.5, Math.abs(fr[t] / x.sr)); o[t] = f(p, dt, d ? clip(d[t], 0.001, 0.999) : 0); p = frac(p + fr[t] / x.sr); } };
+  x.run = ([fr, d], [o], n) => { for (let t = 0; t < n; t++) { const dt = Math.min(0.5, Math.abs(fr[t] / x.sr)); p = frac(p + fr[t] / x.sr); o[t] = f(p, dt, d ? clip(d[t], 0.001, 0.999) : 0); } };
 };
-def('saw~', shape(null, (p, dt) => 2 * p - 1 - blep(p, dt)));
-def('rect~', shape(0.5, (p, dt, d) => (p < d ? 1 : -1) + blep(p, dt) - blep(frac(p - d), dt)));
-def('tri~', shape(0.5, (p, dt, d) => 2 * (p < d ? p / d : (1 - p) / (1 - d)) - 1));
+def('saw~', shape(null, (p, dt) => { const q = frac(p + 0.5); return q - 0.5 - blep(q, dt) / 2; }));
+def('rect~', shape(0.5, (p, dt, d) => (p < d ? -0.5 : 0.5) - (blep(p, dt) - blep(frac(p - d), dt)) / 2));
+def('tri~', shape(0.5, (p, dt, d) => (p < d ? p / d : (1 - p) / (1 - d)) - 0.5));
 def('noise~', x => { x.run = (I, [o], n) => { for (let t = 0; t < n; t++) o[t] = Math.random() * 2 - 1; }; });
 def('pink~', x => { // Paul Kellet's filter
   let a = 0, b = 0, c = 0;
@@ -724,7 +737,8 @@ def('tapin~', (x, a) => {
   x.run = ([p], O, n) => { for (let t = 0; t < n; t++) tap.buf[(tap.w + t) % tap.buf.length] = p[t]; };
   x.afterBlock = n => { tap.w = (tap.w + n) % tap.buf.length; };
 });
-// A delay is at least one block, so a loop through tapin~ can run in any order.
+// A delay is at least one block, so a loop through tapin~ can run in any order. In Max it is at least one
+// signal vector. Only a signal delay time falls between samples.
 def('tapout~', (x, a) => {
   x.in = a.length ? a.map(v => numOr(v, 0)) : [0];
   x.nsig = x.in.length;
@@ -734,7 +748,7 @@ def('tapout~', (x, a) => {
       if (!tap) { O[k].fill(0, 0, n); continue; }
       const { buf, w } = tap, len = buf.length;
       for (let t = 0; t < n; t++) {
-        const d = clip(I[k][t] * x.sr / 1000, VEC, len - VEC - 1) || VEC, i = Math.floor(d), f = d - i, at = j => buf[(w + t - j + 2 * len) % len];
+        const ms = clip(I[k][t] * x.sr / 1000, VEC, len - VEC - 1) || VEC, d = x.cords[k].length ? ms : Math.trunc(ms), i = Math.floor(d), f = d - i, at = j => buf[(w + t - j + 2 * len) % len];
         O[k][t] = at(i) * (1 - f) + (f ? at(i + 1) * f : 0);
       }
     }
@@ -938,7 +952,7 @@ class Engine {
       note: text => eng.notes.add(text),
     };
     OBJECTS[name](x, args);
-    if (!MEASURED.has(name)) this.unmeasured.add(name);
+    if (!MEASURED.has(name) && !APPROXIMATE.has(name)) this.unmeasured.add(name);
     for (const k of attrs.keys()) this.notes.add(`${name}: @${k} is ignored`);
     if (x.nsig === null) x.nsig = x.run ? 1 : 0;
     x.outs = Array.from({ length: x.nsig }, () => new Float64Array(VEC));
@@ -1045,6 +1059,8 @@ class Engine {
   caveats() {
     const out = [], early = ['metro', 'line~'].filter(n => this.nodes.some(x => x.name === n));
     if (this.unmeasured.size) out.push(`Not compared with Max: ${[...this.unmeasured].join(', ')}. The player follows their Max reference pages.`);
+    const near = [...APPROXIMATE].filter(n => this.nodes.some(x => x.name === n));
+    if (near.length) out.push(`${near.join(', ')}: level and phase match Max; the rounding of the corners differs.`);
     if (early.length) out.push(`${early.join(' and ')}: starts on the exact sample here; Max waits for a signal vector.`);
     return out;
   }
@@ -1084,5 +1100,5 @@ if (typeof registerProcessor === 'function') {
     }
   });
 }
-if (typeof module === 'object') module.exports = { Engine, OBJECTS, MEASURED, MEASURED_GEN, compileGen, atoms };
+if (typeof module === 'object') module.exports = { Engine, OBJECTS, MEASURED, MEASURED_GEN, APPROXIMATE, compileGen, atoms };
 }
