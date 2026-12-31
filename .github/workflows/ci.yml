@@ -27,12 +27,13 @@ jobs:
       - run: cabal build all --enable-tests
       - run: cabal test all --test-show-details=direct
 
-  # hs2max-lite under MicroHs, built from the C in vendor/MicroHs.
+  # hs2max-lite under MicroHs, built from the C in vendor/MicroHs, and the
+  # playground's player under Node.
   microhs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make test-mhs demo-lite
+      - run: make test-mhs demo-lite test-player
 
   # The release binaries, built, checked and run on examples/lite on every push.
   dist-lite:

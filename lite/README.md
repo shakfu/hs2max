@@ -222,7 +222,7 @@ writeLaidOut = save ["py2max"] (Just "flow") "synth.maxpat"
 `lite/web/index.html` is a playground: edit `Patch.hs`, build it in the page, and see the patcher drawn. Build errors are listed beside the code, with a link to the line. The page runs the MicroHs compiler as WebAssembly, with hs2max-lite embedded, so nothing is sent to a server. A build takes about 1 s. The page loads only its own files: the Ace editor and the Lato and JetBrains Mono fonts are in `lite/web/vendor`, with their licenses.
 
 ```text
-make web         # writes build/web: index.html, mhs-hs2max.js, mhs-hs2max.wasm (1.9 MB)
+make web         # writes build/web: index.html, player.js, mhs-hs2max.js, mhs-hs2max.wasm (1.9 MB)
 make serve-web   # http://localhost:8000
 ```
 
@@ -234,7 +234,41 @@ make serve-web   # http://localhost:8000
 
 - Drag the bar between the panes, or focus it and use the arrow keys, to resize them. Double-click resets the split. The page remembers it.
 
-- `make test-web` builds each example of the page with the browser compiler, under Node.
+- `make test-web` builds each example of the page, and of `examples/lite`, with the browser compiler, and plays it, under Node. It then runs `make test-page`, which loads the page in headless Chrome, plays a patch and uses its boxes. Set `CHROME` to the browser's path if it is not found.
+
+### Playing a patch
+
+Play runs the built patch in the page; Max is not needed. `lite/web/player.js` reads the same JSON that Save writes and runs it in an [AudioWorklet](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet), at 48 kHz.
+
+- Toggles, buttons, messages, number boxes, sliders, `gain~` and `ezdac~` in the drawing work while a patch plays. `print` writes below the drawing.
+
+- Play switches on a toggle that drives a `metro` and has no cord into it. In Max you click it.
+
+- Build while playing restarts with the new patch. If the build fails, the old one plays on.
+
+- Volume belongs to the page, not to the patch.
+
+The player knows these objects. It lists any other box in the patch by name, and that box does nothing.
+
+| | Objects |
+|-|-|
+| Interface | `toggle` `button` `message` `number` `flonum` `slider` `dial` `gain~` |
+| Control | `loadbang` `loadmess` `metro` `delay` `random` `drunk` `counter` `trigger` `select` `route` `gate` `switch` `pack` `pak` `unpack` `int` `float` `change` `split` `togedge` `prepend` `append` `line` `makenote` `zl.lookup` `print` `send` `receive` |
+| Math | `+` `-` `*` `/` `%` `!-` `!/` `==` `!=` `<` `>` `<=` `>=` `&&` `\|\|` `minimum` `maximum` `abs` `sqrt` `pow` `mtof` `ftom` `dbtoa` `atodb` `clip` `scale` |
+| Signal sources | `cycle~` `phasor~` `saw~` `rect~` `tri~` `noise~` `pink~` `click~` `line~` `sig~` |
+| Signal math | `+~` `-~` `*~` `/~` `%~` `!-~` `!/~` `>~` `<~` `==~` `!=~` `>=~` `<=~` `minimum~` `maximum~` `abs~` `sqrt~` `pow~` `tanh~` `cos~` `trunc~` `mtof~` `ftom~` `dbtoa~` `atodb~` `clip~` `selector~` `gate~` |
+| Signal memory | `delay~` `tapin~` `tapout~` `biquad~` `onepole~` `lores~` `slide~` `rampsmooth~` `delta~` `sah~` `snapshot~` |
+| Output, gen | `dac~` `ezdac~` (channels 1 and 2), `gen.codebox~`, and `p` subpatchers |
+
+- `gen` and `msp` expressions always play. Their operators match Max's recordings in [probe-vectors.json](../docs/dev/probe-vectors.md), which `make test-player` checks. The other objects follow their Max reference pages and have not been compared with Max. While a patch plays, the page names those it uses, and any gen operator without a recording.
+
+- There is no microphone (`adc~`) and no MIDI (`noteout`), so `NoiseGate.hs` and `Sequencer.hs` are silent here.
+
+- `S.rawGen` code can use `History`, `Delay`, `Param`, `if`/`else` and the common GenExpr operators. The player names an operator it lacks.
+
+- `metro` and `line~` are sample accurate. Max starts them at a signal vector. The page says so when a patch uses them.
+
+- Tempo-relative times such as `4n` are not played. The page names the box and the time it uses instead.
 
 ## Development
 

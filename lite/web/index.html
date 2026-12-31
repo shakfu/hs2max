@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Max patch playground</title>
-<meta name="claude:search" content="A browser playground for hs2max-lite: write a Max/MSP patch in Haskell, compile it in the page with the MicroHs compiler, and see the patcher drawn with its boxes and cords. Build errors such as a bang cabled into a signal inlet are listed beside the code. The result can be copied or saved as a .maxpat file for Max.">
+<meta name="claude:search" content="A browser playground for hs2max-lite: write a Max/MSP patch in Haskell, compile it in the page with the MicroHs compiler, see the patcher drawn with its boxes and cords, and play it in the page. Build errors such as a bang cabled into a signal inlet are listed beside the code. The result can be copied or saved as a .maxpat file for Max.">
 <style>
 @font-face{font-family:Lato;font-weight:400;font-display:swap;src:url(vendor/fonts/lato-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Lato;font-weight:700;font-display:swap;src:url(vendor/fonts/lato-latin-700-normal.woff2) format("woff2")}
@@ -28,11 +28,16 @@ h1 small{font-weight:400;font-size:14px;color:var(--dim);letter-spacing:0;margin
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 button,select{font:inherit;font-size:15px;min-height:40px;border-radius:4px;border:1px solid var(--edge);background:var(--panel);color:var(--ink);padding:0 14px;cursor:pointer}
 button:hover,select:hover{border-color:var(--dim)}
-button:focus-visible,select:focus-visible,.pbox:focus-visible,label:focus-within{outline:2px solid var(--sig);outline-offset:2px}
+button:focus-visible,select:focus-visible,input:focus-visible,.pbox:focus-visible,.live:focus-visible,label:focus-within{outline:2px solid var(--sig);outline-offset:2px}
 button.go{background:var(--sig);color:#1b1d10;border-color:var(--sig);font-weight:900}
 button:disabled{opacity:.5;cursor:default}
 label.chk{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--dim);min-height:40px;padding:0 4px;border-radius:4px}
 label.chk input{width:18px;height:18px;accent-color:var(--sig)}
+#play{min-width:76px;font-weight:700}
+#play.on{border-color:var(--sig);color:var(--sig)}
+#volume{width:96px;accent-color:var(--sig)}
+#level{width:48px;height:6px;background:var(--box);border:1px solid var(--edge);overflow:hidden}
+#level i{display:block;height:100%;background:var(--sig);transform:scaleX(0);transform-origin:left}
 main{flex:1;display:grid;grid-template-columns:minmax(0,var(--split,55%)) 9px minmax(0,1fr);min-height:0}
 #split{cursor:col-resize;touch-action:none;background:linear-gradient(var(--edge),var(--edge)) center/1px 100% no-repeat}
 #split:hover,#split.drag,#split:focus-visible{background-color:color-mix(in srgb,var(--sig) 25%,transparent);background-size:3px 100%;outline:none}
@@ -53,10 +58,15 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,var(--split,55%)) 9px mi
 #errs li{border-left:3px solid var(--err);padding:4px 10px;background:color-mix(in srgb,var(--err) 10%,transparent);font-family:"JetBrains Mono",Menlo,monospace;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 #errs li button{min-height:28px;font-size:13px;padding:0 8px;margin-left:8px}
 .bar{height:3px;background:var(--edge);margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--sig);transition:width .2s}
+#notes{list-style:none;margin:6px 0 0;padding:0;font-size:13px;color:var(--dim)}
+#console{margin:6px 0 0;padding:6px 10px;max-height:9em;overflow:auto;background:var(--box);font:13px/1.5 "JetBrains Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#value{position:absolute;font:12px Lato,Arial,sans-serif;background:var(--box);color:var(--ink);border:1px solid var(--sig);padding:0 4px;min-width:84px;min-height:26px}
 .note{font-size:13px;color:var(--dim);margin:6px 0 0}
 svg text{font-family:Lato,Arial,sans-serif;font-size:12px;fill:#eaeaea}
 svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7dbb8}
-.pbox{cursor:pointer}
+.pbox,.live{cursor:pointer}
+.live{touch-action:none}
+
 @media(max-width:760px){html,body{height:auto}body{display:block}main{display:block}#split{display:none}#code{border-top:1px solid var(--edge);height:70vh}.fig{min-height:320px;height:52vh}#log{max-height:none}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
@@ -67,11 +77,16 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
   <div class="tools">
     <select id="example" aria-label="Example patch">
       <option value="voices">Two voices (gen~ and MSP)</option>
+      <option value="pluck">Plucked strings (gen~ delay)</option>
+      <option value="bach">Bach: Prelude in C (plucked strings)</option>
       <option value="seq">Step counter</option>
       <option value="fx">Noise through a subpatcher</option>
       <option value="bad">Three mistakes</option>
     </select>
     <button id="build" class="go" disabled title="Ctrl+Enter">Build</button>
+    <button id="play" disabled title="Run the built patch">Play</button>
+    <label class="chk">Volume <input type="range" id="volume" min="0" max="100" value="60"></label>
+    <div id="level" aria-hidden="true" title="Output level"><i></i></div>
     <label class="chk"><input type="checkbox" id="arrange" checked> Arrange</label>
     <button id="copy" disabled>Copy JSON</button>
     <button id="save" disabled>Save .maxpat</button>
@@ -85,6 +100,8 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <p id="status">Fetching compiler: <b id="bytes">0 KB</b></p>
       <div class="bar"><i id="prog"></i></div>
       <ul id="errs"></ul>
+      <ul id="notes"></ul>
+      <pre id="console" role="log" aria-live="off" aria-label="Max console" tabindex="0" hidden></pre>
       <p class="note">Arrange places boxes in rows by signal flow, here and in the saved file; off keeps hs2max's grid. In Max, File › New From Clipboard opens copied JSON.</p>
     </section>
   </div>
@@ -118,6 +135,105 @@ patch = do
   pitch ~> right
   left ~> speakers
   right ~> inl 1 speakers
+`,
+pluck: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- A Karplus-Strong string: a click circles a d-sample delay, averaged with
+-- the previous sample so it decays. Pitch is about samplerate / (d + 0.5).
+string :: Int -> Sig -> Sig
+string d excite = S.feedbackN d (\\y -> excite + (y + S.delay 1 y) * 0.498)
+
+patch :: Patch s ()
+patch = do
+  tick <- O.toggle [] >- O.metro [400]
+  pluck <- O.click_ []
+  strings <- gen 1 (\\[x] -> [string 109 x, string 73 x])
+  speakers <- O.ezdac_ []
+  tick ~> pluck
+  pluck ~> strings
+  out 0 strings ~> speakers
+  out 1 strings ~> inl 1 speakers
+`,
+bach: `module Patch where
+
+import Data.List (nub)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- J. S. Bach, Prelude in C (BWV 846), bars 1 to 4, as MIDI notes.
+-- Each bar is a five-note chord, low to high. Add bars to hear more.
+bars :: [[Int]]
+bars =
+  [ [60, 64, 67, 72, 76]
+  , [60, 62, 69, 74, 77]
+  , [59, 62, 67, 74, 77]
+  , [60, 64, 67, 72, 76]
+  ]
+
+-- A bar in sixteenths: up the chord, its top three notes again, twice.
+arpeggio :: [Int] -> [Int]
+arpeggio chord = half ++ half
+  where half = chord ++ drop 2 chord
+
+notes :: [Int]
+notes = concatMap arpeggio bars
+
+-- A Karplus-Strong string tuned to note n: a burst of noise circles a loop
+-- one period long and loses its highs. Only its own note plucks it, so the
+-- notes before it ring on, as on a harp.
+string :: Int -> Sig -> Sig -> Sig
+string n click note = S.feedbackN d (\\y -> pluck + lowpass y * 0.495)
+  where
+    pluck = S.noise "pluck" * S.slide 1 (fromIntegral d) (click * S.eq note (fromIntegral n))
+    -- delays by 0.5 + a samples; a tunes the string between whole samples
+    lowpass y = y * realToFrac (1 - a) + S.delay 1 y + S.delay 2 y * realToFrac a
+    (d, a) = properFraction (48000 / hz - 0.5) :: (Int, Double)
+    hz = 440 * 2 ** ((fromIntegral n - 69) / 12)
+
+-- One string for each different note in the piece.
+harp :: Patch s (Node s)
+harp = subpatcher "harp" [Signal, MInt] $ \\ins -> case ins of
+  [click, note] -> do
+    mix <- O.times_ [0.7]
+    mapM_ (\\n -> do
+      s <- gen 2 (\\[c, k] -> [string n c k])
+      click ~> s
+      note ~> inl 1 s
+      s ~> mix) (nub notes)
+    pure [out 0 mix]
+  _ -> pure []
+
+-- A step number in, the note at that step out.
+score :: Patch s (Node s)
+score = subpatcher "score" [MInt] $ \\ins -> case ins of
+  [step] -> do
+    list <- O.loadmess (map fromIntegral notes)
+    look <- O.zl_lookup []
+    list ~> inl 1 look
+    step ~> look
+    pure [out 0 look]
+  _ -> pure []
+
+patch :: Patch s ()
+patch = do
+  step <- O.toggle [] >- O.metro [210] >- O.counter [fromIntegral (length notes - 1)]
+  fan <- trigger [TBang, TInt] -- right to left: set the note, then pluck
+  click <- O.click_ []
+  page <- score
+  strings <- harp
+  speakers <- O.ezdac_ []
+  step ~> fan
+  out 1 fan ~> page
+  out 0 fan ~> click
+  click ~> strings
+  page ~> inl 1 strings
+  strings ~> speakers
+  strings ~> inl 1 speakers
 `,
 seq: `module Patch where
 
@@ -188,6 +304,7 @@ main = either (\\es -> mapM_ putStrLn es >> exitFailure) (writeMaxPat "patch.max
 const $ = id => document.getElementById(id);
 const fallback = $('fallback'), svg = $('svg'), errs = $('errs'), statusEl = $('status');
 let ace_ = null, wasmMod = null, result = null, stack = [], downloads = null;
+let playing = false, opening = null, drawn = new Map(), live = new Map(); // drawn: box path to { b, label }; live: to its state
 const getCode = () => ace_ ? ace_.getValue() : fallback.value;
 const setCode = s => { if (ace_) ace_.setValue(s, -1); else fallback.value = s; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -273,7 +390,8 @@ async function runBuild() {
     render();
     const n = result.patcher.boxes.length, l = result.patcher.lines.length;
     setStatus(`Built in <b>${ms} ms</b>: ${n} boxes, ${l} cords.`);
-    $('copy').disabled = false; $('save').disabled = false;
+    $('copy').disabled = false; $('save').disabled = false; $('play').disabled = false;
+    if (playing) play();
   } else {
     const items = [];
     if (err.length) items.push(err.join('\n').trim());
@@ -326,8 +444,9 @@ const shown = () => $('arrange').checked ? { patcher: arrange(result.patcher) } 
 function ports(r, n, i) { return n <= 1 ? r[0] : r[0] + i * (r[2] - 7) / (n - 1); }
 function render() {
   if (!result) return;
-  let p = shown().patcher;
-  for (const k of stack) p = p.boxes[k].box.patcher;
+  closeValue();
+  let p = shown().patcher, prefix = '';
+  for (const k of stack) { prefix += p.boxes[k].box.id + '/'; p = p.boxes[k].box.patcher; }
   $('empty').hidden = true;
   $('crumbs').innerHTML = ['patch', ...stack.map((k, j) => { let q = shown().patcher; for (const s of stack.slice(0, j)) q = q.boxes[s].box.patcher; return q.boxes[k].box.text; })]
     .map((t, j) => j === stack.length ? `<span>${esc(t)}</span>` : `<button data-d="${j}">${esc(t)}</button><span>/</span>`).join('');
@@ -345,28 +464,184 @@ function render() {
     return sig ? `<line x1="${sx}" y1="${sy}" x2="${dx}" y2="${dy}" stroke="#1d2023" stroke-width="3.5"/><line x1="${sx}" y1="${sy}" x2="${dx}" y2="${dy}" stroke="#c8dc4b" stroke-width="2.5" stroke-dasharray="5 3"/>`
                : `<line x1="${sx}" y1="${sy}" x2="${dx}" y2="${dy}" stroke="#b3b6ba" stroke-width="1.6"/>`;
   }).join('');
+  drawn = new Map();
   const boxes = p.boxes.map(({ box: b }, k) => {
-    const [x, y, w, h] = b.patching_rect, mc = b.maxclass;
+    const [x, y] = b.patching_rect, mc = b.maxclass, path = prefix + b.id;
     if (mc === 'comment') return `<text x="${x + 4}" y="${y + 15}" fill="#cfd2d5">${esc(b.text || '')}</text>`;
-    const label = mc === 'inlet' ? 'in ' + (p.boxes.filter(q => q.box.maxclass === 'inlet').findIndex(q => q.box.id === b.id) + 1)
-      : mc === 'outlet' ? 'out ' + (p.boxes.filter(q => q.box.maxclass === 'outlet').findIndex(q => q.box.id === b.id) + 1)
-      : b.text || mc;
-    const fill = mc === 'message' ? '#4b5057' : mc === 'newobj' || mc === 'gen.codebox~' ? '#1d2023' : '#2f343a';
-    const sub = !!b.patcher;
-    let inner = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${mc === 'message' ? 5 : 2}" fill="${fill}" stroke="${sub ? '#c8dc4b' : '#5b6067'}"/>`;
-    if (mc === 'gen.codebox~') inner += (b.code || '').split(/\r?\n/).slice(0, Math.floor((h - 8) / 12)).map((t, j) => `<text class="code" x="${x + 6}" y="${y + 14 + j * 12}">${esc(t)}</text>`).join('');
-    else inner += `<text x="${x + 5}" y="${y + Math.min(h, 22) / 2 + 4}">${esc(label)}</text>`;
-    for (let i = 0; i < b.numinlets; i++) inner += `<rect x="${ports(b.patching_rect, b.numinlets, i)}" y="${y - 1}" width="7" height="3" fill="#8d9298"/>`;
-    for (let i = 0; i < b.numoutlets; i++) inner += `<rect x="${ports(b.patching_rect, b.numoutlets, i)}" y="${y + h - 2}" width="7" height="3" fill="${(b.outlettype || [])[i] === 'signal' ? '#c8dc4b' : '#8d9298'}"/>`;
-    return sub ? `<g class="pbox" tabindex="0" role="button" aria-label="Open ${esc(b.text)}" data-k="${k}">${inner}</g>` : `<g>${inner}</g>`;
+    const nth = () => p.boxes.filter(q => q.box.maxclass === mc).findIndex(q => q.box.id === b.id) + 1;
+    const label = mc === 'inlet' ? 'in ' + nth() : mc === 'outlet' ? 'out ' + nth() : b.text || mc;
+    if (b.patcher) return `<g class="pbox" tabindex="0" role="button" aria-label="Open ${esc(b.text)}" data-k="${k}">${boxInner(b, label, null)}</g>`;
+    if (!playing || !LIVE.has(mc)) return `<g>${boxInner(b, label, null)}</g>`;
+    drawn.set(path, { b, label });
+    // paint() replaces the inner g. The rect stays: a click needs its press and release on one element.
+    return `<g class="live" tabindex="0" role="button" aria-label="${esc(label)}" data-path="${esc(path)}"><g>${boxInner(b, label, live.get(path) || {})}</g><rect x="${x}" y="${y}" width="${b.patching_rect[2]}" height="${b.patching_rect[3]}" fill="transparent"/></g>`;
   }).join('');
   svg.innerHTML = cords + boxes;
+}
+// One box. state is null at rest; while playing it is what the player reported: v, text, lit.
+function boxInner(b, label, state) {
+  const [x, y, w, h] = b.patching_rect, mc = b.maxclass, on = state && state.v, sig = '#c8dc4b';
+  const fill = state && state.lit ? '#7c8636' : mc === 'message' ? '#4b5057' : mc === 'newobj' || mc === 'gen.codebox~' ? '#1d2023' : '#2f343a';
+  let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${mc === 'message' ? 5 : 2}" fill="${fill}" stroke="${b.patcher || (mc === 'ezdac~' && state && on !== 0) ? sig : '#5b6067'}"/>`;
+  const text = t => `<text x="${x + 5}" y="${y + Math.min(h, 22) / 2 + 4}">${esc(t)}</text>`;
+  if (mc === 'gen.codebox~') s += (b.code || '').split(/\r?\n/).slice(0, Math.floor((h - 8) / 12)).map((t, j) => `<text class="code" x="${x + 6}" y="${y + 14 + j * 12}">${esc(t)}</text>`).join('');
+  else if (mc === 'toggle') s += `<path d="M${x + 5} ${y + 5}L${x + w - 5} ${y + h - 5}M${x + w - 5} ${y + 5}L${x + 5} ${y + h - 5}" stroke="${on ? sig : '#6b7077'}" stroke-width="${on ? 2.5 : 1.5}"/>`;
+  else if (mc === 'button') s += `<circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.min(w, h) / 2 - 4}" fill="${state && state.lit ? sig : 'none'}" stroke="#8d9298" stroke-width="1.5"/>`;
+  else if (state && (mc === 'number' || mc === 'flonum')) s += `<path d="M${x + 3} ${y + 5}l5 ${h / 2 - 5}l-5 ${h / 2 - 5}z" fill="#8d9298"/><text x="${x + 12}" y="${y + h / 2 + 4}">${esc(+(on || 0).toFixed(3))}</text>`;
+  else if (state && mc === 'dial') s += text(on || 0);
+  else if (state && (mc === 'slider' || mc === 'gain~')) {
+    const u = (on || 0) / (sliderMax(b) || 1);
+    s += w > h ? `<rect x="${x + u * (w - 4)}" y="${y + 2}" width="4" height="${h - 4}" fill="${sig}"/>` : `<rect x="${x + 2}" y="${y + (1 - u) * (h - 4)}" width="${w - 4}" height="4" fill="${sig}"/>`;
+  } else s += text(state && state.text !== undefined ? state.text : label);
+  for (let i = 0; i < b.numinlets; i++) s += `<rect x="${ports(b.patching_rect, b.numinlets, i)}" y="${y - 1}" width="7" height="3" fill="#8d9298"/>`;
+  for (let i = 0; i < b.numoutlets; i++) s += `<rect x="${ports(b.patching_rect, b.numoutlets, i)}" y="${y + h - 2}" width="7" height="3" fill="${(b.outlettype || [])[i] === 'signal' ? sig : '#8d9298'}"/>`;
+  return s;
 }
 const openSub = g => { if (g) { stack.push(+g.dataset.k); render(); } };
 svg.addEventListener('click', e => openSub(e.target.closest('.pbox')));
 svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSub(e.target.closest('.pbox')); } });
 $('crumbs').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (b) { stack = stack.slice(0, +b.dataset.d); render(); } });
 $('arrange').addEventListener('change', render);
+
+// ---- playing: player.js runs the built patch in an AudioWorklet
+const LIVE = new Set(['toggle', 'button', 'message', 'number', 'flonum', 'slider', 'dial', 'gain~', 'ezdac~']);
+// The top of a box the pointer slides, as in player.js; undefined for other boxes.
+const sliderMax = b => b.maxclass === 'gain~' ? 157 : b.maxclass === 'slider' ? Math.max(0, (typeof b.size === 'number' ? b.size : 128) - 1) : undefined;
+const volume = $('volume'), consoleEl = $('console');
+let audio = null, player = null, turn = 0, lines = [], dragging = null;
+try { const v = localStorage.getItem(KEY + ':volume'); if (v !== null) volume.value = v; } catch (e) {}
+const loudness = () => (volume.value / 100) ** 2;
+volume.addEventListener('input', () => {
+  if (audio) audio.out.gain.setTargetAtTime(loudness(), audio.ctx.currentTime, 0.02);
+  try { localStorage.setItem(KEY + ':volume', volume.value); } catch (e) {}
+});
+
+async function openAudio() {
+  if (!window.AudioWorkletNode || !window.isSecureContext) throw new Error('It needs AudioWorklet, which browsers offer on https and localhost only.');
+  // 48 kHz, the rate hs2max's simulator and recordings use
+  const ctx = new AudioContext({ sampleRate: 48000 }), out = ctx.createGain();
+  out.gain.value = loudness();
+  out.connect(ctx.destination);
+  await ctx.audioWorklet.addModule('player.js');
+  return { ctx, out };
+}
+function setPlaying(on) {
+  playing = on;
+  $('play').textContent = on ? 'Stop' : 'Play';
+  $('play').classList.toggle('on', on);
+  if (!on) $('level').firstElementChild.style.transform = '';
+}
+// Fade the running patch out over 20 ms, so it does not click.
+function drop() {
+  if (!player) return;
+  const { node, fade } = player, t = audio.ctx.currentTime;
+  player = null;
+  node.port.onmessage = node.onprocessorerror = null;
+  fade.gain.setValueAtTime(1, t);
+  fade.gain.linearRampToValueAtTime(0, t + 0.02);
+  setTimeout(() => { node.port.postMessage({ stop: true }); node.disconnect(); fade.disconnect(); if (!playing) audio.ctx.suspend(); }, 60);
+}
+function stop() { drop(); setPlaying(false); render(); }
+async function play() {
+  const doc = shown(), mine = ++turn;
+  drop();
+  setPlaying(true);
+  live = new Map(); lines = []; consoleEl.textContent = ''; consoleEl.hidden = true; $('notes').innerHTML = '';
+  render();
+  try {
+    opening = opening || openAudio();
+    try { audio = await opening; } catch (e) { opening = null; throw e; }
+    await audio.ctx.resume();
+    if (!playing || mine !== turn) return; // stopped, or started again, meanwhile
+    const node = new AudioWorkletNode(audio.ctx, 'maxpat-player', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { doc } });
+    const fade = audio.ctx.createGain();
+    player = { node, fade };
+    node.port.onmessage = e => heard(e.data);
+    node.onprocessorerror = () => heard({ error: 'The player stopped with an error.' });
+    node.connect(fade).connect(audio.out);
+  } catch (e) {
+    if (mine !== turn) return;
+    setPlaying(false); render();
+    setStatus('<b>The patch cannot play here.</b> ' + esc(e.message));
+  }
+}
+function addNotes(notes) { for (const n of notes) $('notes').insertAdjacentHTML('beforeend', `<li>${esc(n)}</li>`); }
+function heard(d) {
+  if (d.error) { stop(); setStatus('<b>The patch does not play.</b> ' + esc(d.error)); return; }
+  if (d.ready) {
+    const n = d.started.length;
+    setStatus((d.speakers ? '<b>Playing.</b>' : '<b>Running.</b> The patch has no dac~ or ezdac~, so it is silent.')
+      + (n ? ` Switched on ${n === 1 ? 'the toggle that starts its metro' : n + ' toggles that start its metros'}.` : '')
+      + (drawn.size ? ' Toggles, buttons, messages, numbers and sliders in the drawing work.' : ''));
+    if (d.unsupported.length) addNotes([`The player does not know ${d.unsupported.join(', ')}. These boxes do nothing here; Max runs them.`]);
+    addNotes(d.caveats);
+  }
+  addNotes(d.notes);
+  for (const [path, c] of d.changes) {
+    const s = { ...live.get(path), ...c };
+    if (c.flash) { s.lit = true; clearTimeout(s.timer); s.timer = setTimeout(() => { const l = live.get(path); if (l) { l.lit = false; paint(path); } }, 90); }
+    live.set(path, s);
+    paint(path);
+  }
+  if (d.prints.length) {
+    const end = consoleEl.scrollHeight - consoleEl.scrollTop - consoleEl.clientHeight < 8;
+    lines = [...lines, ...d.prints].slice(-200);
+    consoleEl.textContent = lines.join('\n'); consoleEl.hidden = false;
+    if (end) consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+  $('level').firstElementChild.style.transform = `scaleX(${Math.sqrt(d.peak)})`;
+}
+const liveBox = path => svg.querySelector(`g[data-path="${CSS.escape(path)}"]`);
+function paint(path) {
+  const d = drawn.get(path), g = d && liveBox(path);
+  if (g) g.firstElementChild.innerHTML = boxInner(d.b, d.label, live.get(path) || {});
+}
+const tell = (path, value) => { if (player) player.node.port.postMessage({ path, value }); };
+
+// Number boxes open a field over the box; sliders follow the pointer.
+let valueEl = null;
+function closeValue() { if (valueEl) { const v = valueEl; valueEl = null; v.remove(); } }
+function openValue(g, path) {
+  closeValue();
+  const r = g.getBoundingClientRect(), f = $('fig').getBoundingClientRect(), v = valueEl = document.createElement('input');
+  Object.assign(v, { id: 'value', type: 'number', step: 'any', value: (live.get(path) || {}).v || 0 });
+  v.setAttribute('aria-label', drawn.get(path).label);
+  v.style.cssText = `left:${r.left - f.left}px;top:${r.top - f.top}px;width:${r.width}px;height:${r.height}px`;
+  // As in Max, Enter or a click outside sends the number. Escape discards it.
+  let edited = false;
+  const finish = send => { if (valueEl !== v) return; closeValue(); if (send && v.value !== '') tell(path, +v.value); };
+  v.addEventListener('input', () => { edited = true; });
+  v.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); finish(e.key === 'Enter'); const h = liveBox(path); if (h) h.focus(); } });
+  v.addEventListener('blur', () => finish(edited));
+  $('fig').append(v);
+  v.focus(); v.select();
+}
+function useBox(g) {
+  const path = g.dataset.path, { b } = drawn.get(path), mc = b.maxclass;
+  if (mc === 'number' || mc === 'flonum' || mc === 'dial') openValue(g, path);
+  else if (sliderMax(b) === undefined) tell(path);
+}
+function slideTo(e) {
+  const { b } = drawn.get(dragging), [x, y, w, h] = b.patching_rect, at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  const u = w > h ? (at.x - x) / w : 1 - (at.y - y) / h;
+  tell(dragging, Math.round(Math.min(1, Math.max(0, u)) * sliderMax(b)));
+}
+svg.addEventListener('pointerdown', e => {
+  const g = e.target.closest('.live');
+  if (!g || sliderMax(drawn.get(g.dataset.path).b) === undefined) return;
+  e.preventDefault(); g.focus();
+  dragging = g.dataset.path; svg.setPointerCapture(e.pointerId); slideTo(e);
+});
+svg.addEventListener('pointermove', e => { if (dragging && drawn.has(dragging)) slideTo(e); });
+svg.addEventListener('lostpointercapture', () => { dragging = null; });
+svg.addEventListener('click', e => { const g = e.target.closest('.live'); if (g) useBox(g); });
+svg.addEventListener('keydown', e => {
+  const g = e.target.closest('.live'); if (!g) return;
+  const path = g.dataset.path, max = sliderMax(drawn.get(path).b), step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+  if (max && step) { e.preventDefault(); tell(path, Math.min(max, Math.max(0, ((live.get(path) || {}).v || 0) + step))); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); useBox(g); }
+});
+$('play').addEventListener('click', () => { if (playing) { stop(); setStatus('Stopped.'); } else play(); });
 
 // ---- output
 const fileText = () => JSON.stringify(shown(), null, 2);

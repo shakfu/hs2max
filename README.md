@@ -358,7 +358,7 @@ hs2max reports it at compile time, at the line of the patchline. hs2max-lite rep
 
 MicroHs is vendored in `vendor/MicroHs`, with `ghc-compat` in `vendor/ghc-compat`. The Makefile builds them on first use, so the lite targets need only a C compiler and no network.
 
-The browser playground runs the MicroHs compiler as WebAssembly, with hs2max-lite embedded. You edit a patch, build it in the page, and see the patcher drawn. `make web` needs [emscripten](https://emscripten.org) (`brew install emscripten`):
+The browser playground runs the MicroHs compiler as WebAssembly, with hs2max-lite embedded. You edit a patch, build it in the page, see the patcher drawn, and [play it](lite/README.md#playing-a-patch). `make web` needs [emscripten](https://emscripten.org) (`brew install emscripten`):
 
 ```sh
 make web        # writes build/web
@@ -373,7 +373,8 @@ make test-mhs   # lite-spec under the vendored MicroHs
 make hs2max-lite  # writes build/dist/hs2max-lite
 make check-lite   # checks build/dist/hs2max-lite runs alone; reports size and timings
 make demo-lite  # writes build/out/lite-synth.maxpat with MicroHs
-make test-web   # builds each playground example with the wasm compiler (Node)
+make test-web   # builds each playground example with the wasm compiler and plays it (Node), then uses the page in headless Chrome
+make test-player  # checks the playground's player against the Max recordings (Node)
 make demo   # writes build/out/synth.maxpat and synth.svg via py2max
 make probe  # writes build/out/probe.maxpat; open it in Max, then make test
 make probe-fixture  # copy the recording's tested frames to test/data/probe.wav
