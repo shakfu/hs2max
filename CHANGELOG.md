@@ -18,6 +18,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - A playground example with the instruments of 1980s synth-pop: a sequenced bass, a drum machine, a pad and a lead with echo, entering one by one. The tune is original.
 
+- A playground example with a heavy sequenced synth bass, over a kick, hi-hat, snare, choir pad and sequencer line. Its patterns are text, one character per sixteenth. The tune is original.
+
 - Six playground examples: a drum machine with patterns as text, an acid bass, FM bells with a stereo echo, two players that drift apart, a Shepard tone, and an instrument played with sliders.
 
 - `make player-probe` writes a patch that Max records and the player also runs; `make test-player` compares the two in 177 channels ([details](docs/dev/player-probe.md)). It found these errors in the player, now fixed: `pow~` had its operands swapped; `saw~`, `rect~` and `tri~` were 6 dB too loud and started at the wrong phase; gen `?:` ran only the chosen branch, which froze a `phasor` in the other; `scale` with an exponent used the curve of `@classic 0`; an int division by 0 gave 0, where Max divides by 1.
