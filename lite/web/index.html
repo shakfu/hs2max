@@ -80,6 +80,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="pluck">Plucked strings (gen~ delay)</option>
       <option value="bach">Bach: Prelude in C (plucked strings)</option>
       <option value="drums">Drum machine (patterns as text)</option>
+      <option value="synthpop">Synth-pop intro (bass, drums, pad, lead)</option>
       <option value="acid">Acid bass (saw~ and lores~)</option>
       <option value="bells">FM bells with echo (tapin~, tapout~)</option>
       <option value="drift">Two players drift apart</option>
@@ -301,6 +302,123 @@ patch = do
   drums <- sequence [drum "kick" kicks kick, drum "snare" snares snare, drum "hat" hats hat]
   speakers <- O.ezdac_ []
   mapM_ (\\d -> do { step ~> d; d ~> speakers; d ~> inl 1 speakers }) drums
+`,
+synthpop: `module Patch where
+
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- An original tune for the instruments of 1980s synth-pop. A part has one
+-- number per sixteenth: a MIDI note, a chord or 1 for a drum; 0 is a rest.
+steps :: Int
+steps = 16 * 16 -- sixteen bars
+
+-- enter 5 repeats a part from bar 5 to the end.
+enter :: Int -> [Int] -> [Int]
+enter bar part = take steps (replicate (16 * (bar - 1)) 0 ++ cycle part)
+
+hits :: String -> [Int]
+hits = map (\\c -> if c == 'x' then 1 else 0)
+
+-- D minor, B flat, C, A minor: a bar each.
+chords :: [[Int]]
+chords = [[57, 62, 65], [58, 62, 65], [60, 64, 67], [57, 60, 64]]
+
+bassLine, padLine, leadLine :: [Int]
+bassLine = concatMap riff [38, 34, 36, 33]
+  where riff n = [n, 0, n, n + 12, 0, n, n + 12, 0, n, 0, n, n + 12, 0, n + 7, n + 12, 0]
+padLine = concatMap (replicate 16) [1 .. length chords]
+leadLine =
+  [ 74, 0, 0, 72, 0, 0, 69, 0, 0, 0, 0, 0, 67, 0, 69, 0
+  , 70, 0, 0, 72, 0, 0, 74, 0, 0, 0, 0, 0, 72, 0, 70, 0
+  , 72, 0, 0, 74, 0, 0, 76, 0, 0, 0, 0, 0, 74, 0, 72, 0
+  , 69, 0, 0, 72, 0, 0, 76, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+-- Jumps to 1 on a click, then falls to 1/e in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- The note of the last click.
+held :: Sig -> Sig -> Sig
+held click note = feedback (\\y -> S.switch click note y)
+
+saw :: Sig -> Sig
+saw f = S.phasor f * 2 - 1
+
+-- Four one-pole lowpasses in a loop, as in an analog synth. c sets the
+-- cutoff, 0 to 0.4; r is the resonance, 0 to 3.
+ladder :: Sig -> Sig -> Sig -> Sig
+ladder c r x = feedback (\\y -> pole (pole (pole (pole (S.tanh (x - y * r))))))
+  where pole u = feedback (\\y -> y + (u - y) * c)
+
+both :: Sig -> [Sig]
+both x = [x, x]
+
+-- An instrument: a click and a note in, left and right out.
+bass, pad, lead, kick, clap, hat :: Sig -> Sig -> [Sig]
+bass click note = both (ladder cutoff 1.5 (saw f * 1.4 + saw (f * 1.006) * 0.6) * decay 220 click * 0.8)
+  where -- at equal levels the two saws would cancel the low note now and then
+    f = S.mtof (held click note)
+    cutoff = decay 90 click * 0.2 + 0.03
+pad _ chord = [side 0.996, side 1.004]
+  where
+    side detune = ladder 0.07 0.5 (sum [saw f + saw (f * detune) | f <- map tone [0 .. 2]] * 0.3) * level
+    tone k = S.mtof (foldr (choose k) (fromIntegral (last chords !! k)) (zip [1 ..] chords))
+    choose :: Int -> (Int, [Int]) -> Sig -> Sig
+    choose k (n, notes) rest = S.switch (S.eq chord (fromIntegral n)) (fromIntegral (notes !! k)) rest
+    level = S.slide 12000 12000 (S.gt chord 0) * 0.45
+lead click note = [dry + echo 19296 dry, dry + echo 25728 dry] -- 3 and 4 sixteenths
+  where
+    f = S.mtof (held click note)
+    dry = ladder (decay 200 click * 0.2 + 0.08) 1 (saw f + saw (f * 1.004)) * decay 260 click * 0.45
+    echo d x = S.feedbackN d (\\y -> (S.delay d x + y) * 0.4)
+kick click _ = both (S.cycle (46 + decay 22 click * 200) * decay 150 click * 0.8)
+clap click _ = [burst * 0.8, burst]
+  where -- four claps 10 ms apart, through a bandpass at 1.2 kHz
+    burst = S.biquad 0.07 0 (-0.07) (-1.836) 0.86 (S.noise "clap") * claps * 1.6
+    claps = decay 4 (click + S.delay 480 click + S.delay 960 click) + decay 90 (S.delay 1440 click)
+hat click _ = [hiss * 0.1, hiss * 0.07]
+  where
+    hiss = (n - S.delay 1 n) * decay 20 click
+    n = S.noise "hat"
+
+-- A part in a table, and the instrument that plays it.
+play :: String -> [Int] -> (Sig -> Sig -> [Sig]) -> Patch s (Node s)
+play name part voice = subpatcher name [Signal, MInt] $ \\ins -> case ins of
+  [click, step] -> do
+    list <- O.loadbang [] >- message (unwords (map show part))
+    look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length part)]
+    sound <- gen 2 (\\sigs -> case sigs of
+      { [c, n] -> voice (c * S.gt n 0) n; _ -> [] })
+    list ~> inl 1 look
+    step ~> look
+    look ~> inl 1 sound
+    click ~> sound
+    pure [out 0 sound, out 1 sound]
+  _ -> pure []
+
+patch :: Patch s ()
+patch = do
+  step <- O.toggle [] >- O.metro [134] >- O.counter [fromIntegral (steps - 1)] -- 112 beats a minute
+  fan <- trigger [TBang, TInt] -- right to left: set the notes, then click
+  click <- O.click_ []
+  band <- sequence
+    [ play "bass" (enter 1 bassLine) bass
+    , play "hat" (enter 3 (hits "x.xxx.xxx.xxx.xx")) hat
+    , play "kick" (enter 5 (hits "x...x...x...x...")) kick
+    , play "clap" (enter 5 (hits "....x.......x...")) clap
+    , play "pad" (enter 5 padLine) pad
+    , play "lead" (enter 9 leadLine) lead ]
+  mix <- mapM (const (O.times_ [0.7])) [0, 1 :: Int]
+  speakers <- O.ezdac_ []
+  step ~> fan
+  out 0 fan ~> click
+  mapM_ (\\p -> do
+    out 1 fan ~> inl 1 p
+    click ~> p
+    mapM_ (\\(k, m) -> out k p ~> m) (zip [0 ..] mix)) band
+  mapM_ (\\(k, m) -> do { warm <- O.tanh_ []; m ~> warm; warm ~> inl k speakers }) (zip [0 ..] mix)
 `,
 acid: `module Patch where
 
