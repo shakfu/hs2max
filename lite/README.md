@@ -253,7 +253,7 @@ The player knows these objects. It lists any other box in the patch by name, and
 | | Objects |
 |-|-|
 | Interface | `toggle` `button` `message` `number` `flonum` `slider` `dial` `gain~` |
-| Control | `loadbang` `loadmess` `metro` `delay` `random` `drunk` `counter` `trigger` `select` `route` `gate` `switch` `pack` `pak` `unpack` `int` `float` `change` `split` `togedge` `prepend` `append` `line` `makenote` `print` `send` `receive` |
+| Control | `loadbang` `loadmess` `metro` `delay` `random` `drunk` `counter` `trigger` `select` `route` `gate` `switch` `pack` `pak` `unpack` `int` `float` `change` `split` `togedge` `prepend` `append` `line` `makenote` `zl.lookup` `print` `send` `receive` |
 | Math | `+` `-` `*` `/` `%` `!-` `!/` `==` `!=` `<` `>` `<=` `>=` `&&` `\|\|` `minimum` `maximum` `abs` `sqrt` `pow` `mtof` `ftom` `dbtoa` `atodb` `clip` `scale` |
 | Signal sources | `cycle~` `phasor~` `saw~` `rect~` `tri~` `noise~` `pink~` `click~` `line~` `sig~` |
 | Signal math | `+~` `-~` `*~` `/~` `%~` `!-~` `!/~` `>~` `<~` `==~` `!=~` `>=~` `<=~` `minimum~` `maximum~` `abs~` `sqrt~` `pow~` `tanh~` `cos~` `trunc~` `mtof~` `ftom~` `dbtoa~` `atodb~` `clip~` `selector~` `gate~` |

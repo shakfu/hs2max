@@ -78,6 +78,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
     <select id="example" aria-label="Example patch">
       <option value="voices">Two voices (gen~ and MSP)</option>
       <option value="pluck">Plucked strings (gen~ delay)</option>
+      <option value="bach">Bach: Prelude in C (plucked strings)</option>
       <option value="seq">Step counter</option>
       <option value="fx">Noise through a subpatcher</option>
       <option value="bad">Three mistakes</option>
@@ -156,6 +157,83 @@ patch = do
   pluck ~> strings
   out 0 strings ~> speakers
   out 1 strings ~> inl 1 speakers
+`,
+bach: `module Patch where
+
+import Data.List (nub)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- J. S. Bach, Prelude in C (BWV 846), bars 1 to 4, as MIDI notes.
+-- Each bar is a five-note chord, low to high. Add bars to hear more.
+bars :: [[Int]]
+bars =
+  [ [60, 64, 67, 72, 76]
+  , [60, 62, 69, 74, 77]
+  , [59, 62, 67, 74, 77]
+  , [60, 64, 67, 72, 76]
+  ]
+
+-- A bar in sixteenths: up the chord, its top three notes again, twice.
+arpeggio :: [Int] -> [Int]
+arpeggio chord = half ++ half
+  where half = chord ++ drop 2 chord
+
+notes :: [Int]
+notes = concatMap arpeggio bars
+
+-- A Karplus-Strong string tuned to note n: a burst of noise circles a loop
+-- one period long and loses its highs. Only its own note plucks it, so the
+-- notes before it ring on, as on a harp.
+string :: Int -> Sig -> Sig -> Sig
+string n click note = S.feedbackN d (\\y -> pluck + lowpass y * 0.495)
+  where
+    pluck = S.noise "pluck" * S.slide 1 (fromIntegral d) (click * S.eq note (fromIntegral n))
+    -- delays by 0.5 + a samples; a tunes the string between whole samples
+    lowpass y = y * realToFrac (1 - a) + S.delay 1 y + S.delay 2 y * realToFrac a
+    (d, a) = properFraction (48000 / hz - 0.5) :: (Int, Double)
+    hz = 440 * 2 ** ((fromIntegral n - 69) / 12)
+
+-- One string for each different note in the piece.
+harp :: Patch s (Node s)
+harp = subpatcher "harp" [Signal, MInt] $ \\ins -> case ins of
+  [click, note] -> do
+    mix <- O.times_ [0.7]
+    mapM_ (\\n -> do
+      s <- gen 2 (\\[c, k] -> [string n c k])
+      click ~> s
+      note ~> inl 1 s
+      s ~> mix) (nub notes)
+    pure [out 0 mix]
+  _ -> pure []
+
+-- A step number in, the note at that step out.
+score :: Patch s (Node s)
+score = subpatcher "score" [MInt] $ \\ins -> case ins of
+  [step] -> do
+    list <- O.loadmess (map fromIntegral notes)
+    look <- O.zl_lookup []
+    list ~> inl 1 look
+    step ~> look
+    pure [out 0 look]
+  _ -> pure []
+
+patch :: Patch s ()
+patch = do
+  step <- O.toggle [] >- O.metro [210] >- O.counter [fromIntegral (length notes - 1)]
+  fan <- trigger [TBang, TInt] -- right to left: set the note, then pluck
+  click <- O.click_ []
+  page <- score
+  strings <- harp
+  speakers <- O.ezdac_ []
+  step ~> fan
+  out 1 fan ~> page
+  out 0 fan ~> click
+  click ~> strings
+  page ~> inl 1 strings
+  strings ~> speakers
+  strings ~> inl 1 speakers
 `,
 seq: `module Patch where
 

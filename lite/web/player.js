@@ -559,6 +559,15 @@ def('togedge', x => {
 });
 def('prepend', (x, a) => { let p = [...a]; x.msg = (i, m) => { if (m[0] === 'set') p = m.slice(1); else x.out(0, [...p, ...m]); }; });
 def('append', (x, a) => { let p = [...a]; x.msg = (i, m) => { if (m[0] === 'set') p = m.slice(1); else x.out(0, [...m, ...p]); }; });
+def('zl.lookup', x => { // a 0-based index, or a list of them, into the list at the right inlet
+  let table = [], last = [];
+  x.msg = (i, m) => {
+    if (i === 1) { table = m; return; }
+    if (m[0] !== 'bang') last = m;
+    const found = last.map(k => table[k]).filter(v => v !== undefined);
+    if (found.length) x.out(0, found);
+  };
+});
 def('line', (x, a) => {
   const fix = a.float[0] ? v => v : Math.trunc;
   let v = numOr(a[0], 0), grain = numOr(a[1], 20), ms = 0, ev = null;

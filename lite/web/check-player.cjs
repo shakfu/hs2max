@@ -78,6 +78,7 @@ same('mtof', talk('mtof', 1, [[0, 69], [0, 60]]), ['0: 440', '0: 261.625565']);
 same('scale with int and float ranges', [...talk('scale 0 127 0 10', 1, [[0, 64]]), ...talk('scale 0 100 0. 1.', 1, [[0, 50]])], ['0: 5', '0: 0.5']);
 same('metro 10 for 35 ms', talk('metro 10', 1, [[0, 1]], 35), Array(4).fill('0: bang'));
 same('delay restarts', talk('delay 10', 1, [[0, 'bang'], [0, 'bang']], 50), ['0: bang']);
+same('zl.lookup counts from 0; the list alone sends nothing', talk('zl.lookup', 1, [[1, 60, 64, 67], [0, 0], [0, 2], [0, 3], [0, 2, 1]]), ['0: 60', '0: 67', '0: 67 64']);
 same('makenote', talk('makenote 100 10', 2, [[0, 60]], 20), ['1: 100', '0: 60', '1: 0', '0: 60']);
 same('line reaches its target', talk('line 0 10', 2, [[0, 100, 20]], 30), ['0: 0', '0: 50', '0: 100', '1: bang']);
 same('message arguments, commas', (() => { const e = engine([['m', { maxclass: 'message', text: 'note $1, 7' }], ['p', 'print']], [['m', 'p']]); e.deliver(e.nodes[0], 0, [3]); return e.report().prints; })(), ['print: note 3', 'print: 7']);
