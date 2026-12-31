@@ -16,6 +16,8 @@ jobs:
     uses: ./.github/workflows/dist-lite.yml
 
   release:
+    # A manual run from a branch builds the archives without publishing.
+    if: github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-latest
     permissions:
