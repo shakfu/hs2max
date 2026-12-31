@@ -165,14 +165,29 @@ import Hs2Max.Lite
 import qualified Hs2Max.Lite.Objects as O
 import qualified Hs2Max.Lite.Signal as S
 
--- J. S. Bach, Prelude in C (BWV 846), bars 1 to 4, as MIDI notes.
--- Each bar is a five-note chord, low to high. Add bars to hear more.
+-- J. S. Bach, Prelude in C (BWV 846), bars 1 to 19, as MIDI notes.
+-- Each bar is a five-note chord, low to high. Change them, or add more.
 bars :: [[Int]]
 bars =
   [ [60, 64, 67, 72, 76]
   , [60, 62, 69, 74, 77]
   , [59, 62, 67, 74, 77]
   , [60, 64, 67, 72, 76]
+  , [60, 64, 69, 76, 81] -- bar 5
+  , [60, 62, 66, 69, 74]
+  , [59, 62, 67, 74, 79]
+  , [59, 60, 64, 67, 72]
+  , [57, 60, 64, 67, 72]
+  , [50, 57, 62, 66, 72]
+  , [55, 59, 62, 67, 71] -- bar 11: a cadence in G
+  , [55, 58, 64, 67, 73]
+  , [53, 57, 62, 69, 74]
+  , [53, 56, 62, 65, 71]
+  , [52, 55, 60, 67, 72]
+  , [52, 53, 57, 60, 65]
+  , [50, 53, 57, 60, 65]
+  , [43, 50, 55, 59, 65]
+  , [48, 52, 55, 60, 64] -- bar 19: home in C
   ]
 
 -- A bar in sixteenths: up the chord, its top three notes again, twice.
@@ -213,7 +228,8 @@ score :: Patch s (Node s)
 score = subpatcher "score" [MInt] $ \\ins -> case ins of
   [step] -> do
     list <- O.loadmess (map fromIntegral notes)
-    look <- O.zl_lookup []
+    -- a zl list holds 256 items unless told otherwise
+    look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length notes)]
     list ~> inl 1 look
     step ~> look
     pure [out 0 look]
