@@ -82,6 +82,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="drums">Drum machine (patterns as text)</option>
       <option value="synthpop">Synth-pop intro (bass, drums, pad, lead)</option>
       <option value="heavy">Heavy synth bass (dance track)</option>
+      <option value="ritz">Puttin' on the Ritz (with sliders)</option>
       <option value="acid">Acid bass (saw~ and lores~)</option>
       <option value="bells">FM bells with echo (tapin~, tapout~)</option>
       <option value="drift">Two players drift apart</option>
@@ -542,6 +543,245 @@ patch = do
     click ~> p
     mapM_ (\\(k, m) -> out k p ~> m) (zip [0 ..] mix)) band
   mapM_ (\\(k, m) -> do { warm <- O.tanh_ []; m ~> warm; warm ~> inl k speakers }) (zip [0 ..] mix)
+`,
+ritz: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- The chorus of "Puttin' on the Ritz" by Irving Berlin, from the 1929 sheet
+-- music, with new synthesizer parts. Press Play, then drag the sliders.
+-- The song is in the public domain in the US, but not in every country.
+
+-- The melody: MIDI notes and their lengths in steps. Eight steps are one
+-- bar of the sheet music.
+tune, phrase, bridge :: [(Int, Int)]
+tune = phrase ++ phrase ++ bridge ++ phrase
+phrase =
+  [ (65, 2), (68, 2), (72, 2), (60, 1), (65, 2), (68, 1), (72, 2), (60, 2), (65, 2)
+  , (68, 2), (72, 2), (60, 1), (65, 2), (68, 1), (72, 2), (60, 2), (64, 2), (67, 2)
+  , (70, 12), (72, 1), (70, 1), (68, 1), (67, 1), (65, 16) ]
+bridge =
+  [ (70, 2), (72, 2), (73, 2), (75, 2), (77, 2), (75, 2), (73, 2), (72, 2), (70, 3), (70, 13)
+  , (68, 2), (70, 2), (72, 2), (73, 2), (75, 2), (73, 2), (72, 2), (70, 2), (68, 3), (68, 5)
+  , (68, 1), (68, 2), (68, 3), (67, 2) ]
+
+-- The harmony: a bass note and three notes above it, for a number of steps.
+harmony :: [([Int], Int)]
+harmony = vamp ++ verse [(db7, 4), (c7, 4)] ++ verse [(db, 4), (f7, 4)] ++ middle ++ verse [(db7, 4), (c7, 4)]
+  where
+    vamp = [(fm, 24), (db7, 4), (c7, 4)]
+    verse end = [(fm, 26), (c7, 22), (fm, 8)] ++ end
+    middle = [(bbm, 16), (eb7, 16), (ab, 8), (eb7, 8), (ab, 8), (db7, 6), (c7, 2)]
+    fm = [29, 56, 60, 65]
+    c7 = [36, 55, 58, 64]
+    db = [37, 56, 61, 65]
+    db7 = [37, 56, 59, 65]
+    f7 = [29, 57, 60, 63]
+    bbm = [34, 58, 61, 65]
+    eb7 = [39, 55, 58, 61]
+    ab = [32, 56, 60, 63]
+
+-- A part has one number per step; 0 is a rest.
+chords :: [[Int]]
+chords = concatMap (\\(chord, n) -> replicate n chord) harmony
+
+steps :: Int
+steps = length chords
+
+afterVamp, forever :: [Int] -> [Int]
+afterVamp part = take steps (replicate 32 0 ++ part)
+forever = take steps . cycle
+
+leadLine, bassLine, arpLine :: [Int]
+leadLine = afterVamp (concatMap (\\(note, n) -> note : replicate (n - 1) 0) tune)
+bassLine = zipWith (\\chord up -> if up < 0 then 0 else head chord + up) chords (cycle riff)
+  where riff = [0, -1, 12, 0, -1, 0, 12, -1, 0, -1, 12, 0, -1, 0, 12, 12]
+arpLine = [chord !! (1 + mod k 3) + 12 | (k, chord) <- zip [0 ..] chords] -- threes against fours
+
+padLine :: Int -> [Int]
+padLine k = afterVamp (drop 32 (map (!! k) chords))
+
+-- Jumps to the click's height, then falls to 1/e of it in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+saw :: Sig -> Sig
+saw f = S.phasor f * 2 - 1
+
+-- Four one-pole lowpasses in a loop. c sets the cutoff, r the resonance.
+ladder :: Sig -> Sig -> Sig -> Sig
+ladder c r x = feedback (\\y -> pole (pole (pole (pole (S.tanh (x - y * r))))))
+  where { pole u = feedback (\\y -> y + (u - y) * c'); c' = S.clip 0.01 0.45 c }
+
+bandpass :: Double -> Double -> Sig -> Sig
+bandpass hz q = S.biquad (a / n) 0 (-a / n) (-2 * cos w / n) ((1 - a) / n)
+  where { w = 2 * pi * hz / 48000; a = sin w / (2 * q); n = 1 + a }
+
+both :: Sig -> [Sig]
+both x = [x, x]
+
+-- An instrument: a click, a note, the key and brightness sliders in; left
+-- and right out.
+type Voice = Sig -> Sig -> Sig -> Sig -> [Sig]
+
+kick, clap, hat, bass, arp, pad, lead :: Voice
+kick click _ _ _ = both (S.tanh (S.cycle (48 + decay 18 click * 230) * decay 150 click * 1.8) * 0.5)
+clap click _ _ _ = [burst * 0.8, burst]
+  where
+    burst = bandpass 1300 1 (S.noise "clap") * claps * 1.3
+    claps = decay 4 (click + S.delay 480 click + S.delay 960 click) + decay 80 (S.delay 1440 click)
+hat click note _ _ = [hiss, hiss * 0.7]
+  where { hiss = (n - S.delay 1 n) * decay 24 (click * note) * 0.04; n = S.noise "hat" }
+bass click note key bright = both (S.tanh (filtered * 2) * decay 200 click * 0.42)
+  where
+    f = pitch click note key
+    filtered = ladder ((decay 70 click * 0.16 + 0.03) * bright) 1.6 (saw f + S.cycle f * 0.8)
+arp click note key bright = [pluck, S.delay 900 pluck]
+  where
+    f = pitch click note key
+    pluck = ladder (decay 40 click * 0.2 * bright) 1 (S.switch (S.lt (S.phasor f) 0.3) 1 (-0.43)) * decay 70 click * 0.24
+pad _ note key bright = [side 0.997, side 1.003]
+  where
+    f = S.mtof (S.slide 300 300 (held (S.gt note 0) note) + key)
+    side detune = ladder (0.05 * bright) 0.5 (saw f + saw (f * detune)) * S.slide 6000 6000 (S.gt note 0) * 0.07
+lead click note key bright = [brass + S.delay 1300 brass * 0.3, brass + S.delay 1900 brass * 0.3]
+  where
+    f = pitch click note key
+    -- one saw is louder: equal ones would cancel the low note now and then
+    brass = ladder ((decay 180 click * 0.22 + 0.07) * bright) 0.8 (saw f * 1.6 + saw (f * 1.005) * 0.4)
+      * S.slide 150 1 (decay 700 click) * 0.5
+
+held :: Sig -> Sig -> Sig
+held click note = feedback (\\y -> S.switch click note y)
+
+pitch :: Sig -> Sig -> Sig -> Sig
+pitch click note key = S.mtof (held click note + key)
+
+-- A part in a table, and the instrument that plays it.
+play :: String -> [Int] -> Voice -> Patch s (Node s)
+play name part voice = subpatcher name [Signal, MInt, Signal, Signal] $ \\ins -> case ins of
+  [click, step, key, bright] -> do
+    list <- O.loadbang [] >- message (unwords (map show part))
+    look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length part)]
+    sound <- gen 4 (\\sigs -> case sigs of
+      { [c, n, k, b] -> voice (c * S.gt n 0) n k b; _ -> [] })
+    list ~> inl 1 look
+    step ~> look
+    look ~> inl 1 sound
+    zipWithM_ (\\k x -> x ~> inl k sound) [0, 2, 3] [click, key, bright]
+    pure [out 0 sound, out 1 sound]
+  _ -> pure []
+
+-- Swing: a click on an odd step waits for a part of the step, in percent.
+groove :: [Sig] -> [Sig]
+groove [click, odd, ms, swing] = [S.gt count wait * (1 - S.gt count (wait + 1))]
+  where
+    count = feedback (\\y -> S.switch click 0 (y + 1)) -- samples since the click
+    wait = odd * swing * 0.01 * ms * 48
+groove _ = []
+
+-- The sliders for key, brightness and year, made smooth. An old record also
+-- wobbles, 78 times a minute.
+knobs :: [Sig] -> [Sig]
+knobs [key, bright, year] = [glide key + S.cycle 1.3 * old * 0.15, glide bright * 0.02 + 0.2, old]
+  where
+    old = glide (S.clip 0 1 ((1983 - year) / 54))
+    glide x = feedback (\\y -> y + (x - y) * 0.0005)
+knobs _ = []
+
+-- A gramophone: one channel, no lows or highs, hiss and dust.
+gramophone :: [Sig] -> [Sig]
+gramophone [left, right, old] = [age left, age right]
+  where
+    age x = S.tanh x * (1 - old) + record * old
+    record = S.tanh (horn (horn (S.tanh ((left + right) * 1.2))) * 1.6) * 0.75 + S.noise "hiss" * 0.012 + bandpass 2500 0.7 dust
+    horn = bandpass 1100 0.5
+    dust = S.gt (S.noise "dust") 0.9997 * S.noise "size"
+gramophone _ = []
+
+-- Code in a subpatcher, which keeps the drawing small.
+boxed :: String -> [Msg] -> Int -> ([Sig] -> [Sig]) -> Patch s (Node s)
+boxed name kinds outs code = subpatcher name kinds $ \\ins -> do
+  g <- gen (length kinds) code
+  zipWithM_ (\\k x -> x ~> inl k g) [0 ..] ins
+  pure [out k g | k <- [0 .. outs - 1]]
+
+-- The metro's bangs and the five sliders in, left and right out.
+band :: Patch s (Node s)
+band = subpatcher "band" [Bang, MFloat, MInt, MInt, MInt, MInt] $ \\ins -> case ins of
+  [tick, ms, swing, key, bright, year] -> do
+    step <- O.counter [fromIntegral (steps - 1)]
+    fan <- trigger [TBang, TInt] -- right to left: set the notes, then click
+    odd' <- O.modulo [2]
+    click <- O.click_ []
+    smooth <- boxed "smooth" [MInt, MInt, MInt] 3 knobs
+    clock <- boxed "groove" [Signal, MInt, MFloat, MInt] 1 groove
+    parts <- sequence
+      ( [ play "kick" (forever [1, 0, 0, 0]) kick
+        , play "clap" (afterVamp (cycle [0, 0, 0, 0, 1, 0, 0, 0])) clap
+        , play "hat" (forever [1, 1, 3, 1]) hat
+        , play "bass" bassLine bass
+        , play "arp" arpLine arp ]
+        ++ [play ("pad " ++ show k) (padLine k) pad | k <- [1 .. 3]]
+        ++ [play "lead" leadLine lead] )
+    left <- O.times_ [0.8]
+    right <- O.times_ [0.8]
+    record <- boxed "gramophone" [Signal, Signal, Signal] 2 gramophone
+    tick ~> step
+    step ~> fan
+    out 1 fan ~> odd'
+    out 0 fan ~> click
+    click ~> clock
+    odd' ~> inl 1 clock
+    ms ~> inl 2 clock
+    swing ~> inl 3 clock
+    zipWithM_ (\\k x -> x ~> inl k smooth) [0 ..] [key, bright, year]
+    mapM_ (\\p -> do
+      clock ~> p
+      out 1 fan ~> inl 1 p
+      out 0 smooth ~> inl 2 p
+      out 1 smooth ~> inl 3 p
+      out 0 p ~> left
+      out 1 p ~> right) parts
+    left ~> record
+    right ~> inl 1 record
+    out 2 smooth ~> inl 2 record
+    pure [out 0 record, out 1 record]
+  _ -> pure []
+
+-- The sliders: name, lowest, highest and first value.
+sliders :: [(String, Int, Int, Int)]
+sliders =
+  [ ("tempo", 60, 180, 116), ("swing", 0, 60, 0), ("key", -12, 12, 0)
+  , ("brightness", 0, 100, 40), ("year", 1929, 1983, 1983) ]
+
+patch :: Patch s ()
+patch = do
+  mapM_ (\\(name, _, _, _) -> comment name) sliders
+  first <- subpatcher "first values" [] $ \\_ ->
+    mapM (\\(_, low, _, v) -> fmap (out 0) (O.loadmess [fromIntegral (v - low)])) sliders
+  start <- O.toggle []
+  values <- mapM (\\(k, (_, low, high, _)) -> do
+    -- as wide as its label, so that the two line up
+    slider <- ui "slider" (66, 140) [[Signal, MList]] [MAny] [""]
+      [("size", fromIntegral (high - low + 1)), ("min", fromIntegral low)]
+    out k first ~> slider
+    pure slider >- O.number []) (zip [0 ..] sliders)
+  ms <- O.rdiv [15000.0] -- a step is a quarter of a beat
+  metro <- O.metro [129]
+  players <- band
+  speakers <- O.ezdac_ []
+  mapM_ (~> ms) (take 1 values)
+  ms ~> inl 1 metro
+  start ~> metro
+  metro ~> players
+  ms ~> inl 1 players
+  zipWithM_ (\\k x -> x ~> inl k players) [2 ..] (drop 1 values)
+  players ~> speakers
+  out 1 players ~> inl 1 speakers
 `,
 acid: `module Patch where
 
