@@ -81,6 +81,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="voices">Two voices (gen~ and MSP)</option>
       <option value="pluck">Plucked strings (gen~ delay)</option>
       <option value="bach">Bach: Prelude in C (plucked strings)</option>
+      <option value="organ">Bach: Toccata and Fugue (church organ)</option>
       <option value="drums">Drum machine (patterns as text)</option>
       <option value="synthpop">Synth-pop intro (bass, drums, pad, lead)</option>
       <option value="heavy">Heavy synth bass (dance track)</option>
@@ -264,6 +265,236 @@ patch = do
   page ~> inl 1 strings
   strings ~> speakers
   strings ~> inl 1 speakers
+`,
+organ: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Data.Char (digitToInt)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- J. S. Bach, Toccata and Fugue in D minor, BWV 565: the opening of the
+-- toccata, the start of the fugue, and the last chords of the piece. Press
+-- Play, then pull the stops of the organ and drag the sliders.
+
+-- A key by name: c4 is middle C, bb3 and c#4 are black keys, - is none.
+key :: String -> Int
+key "-" = 0
+key name = 12 * digitToInt (last name) + 12 + white + black (init (tail name))
+  where
+    white = head [n | (c, n) <- zip "cdefgab" [0, 2, 4, 5, 7, 9, 11], c == head name]
+    black "#" = 1
+    black "b" = -1
+    black _ = 0
+
+-- The keys held down, for a time in hundredths of a second. The first one
+-- is played on the pedals. A key that stays in its place is not struck again.
+type Event = (Int, [Int])
+
+chord :: Int -> String -> [Event]
+chord t names = [(t, map key (words names))]
+
+rest :: Int -> [Event]
+rest t = [(t, [])]
+
+-- Both hands, an octave apart.
+octaves :: Int -> String -> [Event]
+octaves t names = [(t, [0, n, n - 12]) | n <- map key (words names)]
+
+-- A chord that grows key by key.
+build :: Int -> String -> [Event]
+build t names = [(t, map key (take n (words names))) | n <- [1 .. length (words names)]]
+
+times :: Int -> String -> String
+times n = unwords . replicate n
+
+toccata :: [Event]
+toccata = concat
+  [ octaves 9 "a5 g5", octaves 170 "a5", rest 30
+  , octaves 11 "g5 f5 e5 d5", octaves 20 "c#5", octaves 70 "d5", rest 90
+  , octaves 9 "a4 g4", octaves 150 "a4", rest 30
+  , octaves 20 "e4 f4 c#4", octaves 70 "d4", rest 90
+  , octaves 9 "a3 g3", octaves 150 "a3", rest 30
+  , octaves 11 "g3 f3 e3 d3", octaves 20 "c#3", octaves 110 "d3", rest 60
+  , build 34 "d2 c#3 e3 g3 bb3 c#4 e4", chord 230 "d2 c#3 e3 g3 bb3 c#4 e4"
+  , chord 40 "d2 d3 - g3 a3 d4", chord 24 "d2 d3 - e3 a3 d4", chord 260 "d2 d3 - f#3 a3 d4", rest 110
+  , climb 0, climb 12, octaves 17 "a5"
+  , concatMap (octaves 11 . times 2)
+      [ "g5 bb5 e5", "f5 a5 d5", "e5 g5 c5", "d5 f5 bb4", "c5 e5 a4"
+      , "bb4 d5 g4", "a4 c5 f4", "g4 bb4 e4", "f4 a4 d4", "e4 g4 c#4" ]
+  , rest 50, build 30 "d2 c#3 e3 g3 bb3 c#4 e4 g4 bb4", chord 200 "d2 c#3 e3 g3 bb3 c#4 e4 g4 bb4"
+  , alone 40 "bb4", alone 14 "a4 g4 f4 e4 d4 c#4 b3", alone 25 "c#4 a3 c#4", alone 15 "e4 g4"
+  , alone 8 (times 4 "f4 g4"), alone 50 "f4", alone 26 "e4"
+  , chord 330 "d2 d3 d4 f4", rest 170 ]
+  where
+    climb up = [(t, map (\\n -> if n > 0 then n + up else 0) keys) | (t, keys) <- rise]
+    rise = octaves 17 "c#4" ++ whirl "d4 e4 c#4" ++ whirl "f4 g4 e4"
+      ++ octaves 11 (times 3 "a4 bb4 g4") ++ octaves 80 "a4" ++ rest 60
+    whirl three = octaves 11 (times 3 three) ++ octaves 17 (unwords (take 2 (words three)))
+    alone t names = [(t, replicate 8 0 ++ [key n]) | n <- words names]
+
+-- Two voices in sixteenths; a dot holds the key.
+fugue :: [Event]
+fugue = zipWith (\\high low -> (17, [0, high, low])) (voice high') (voice low')
+  where
+    voice = tail . scanl (\\before name -> if name == "." then before else key name) 0 . words
+    high' = unwords
+      [ times 32 "-", "d5 c5 d5 bb4 d5 a4 d5"
+      , "g4 d5 f#4 d5 g4 d5 a4 d5 bb4 d5 d4 d5 e4 d5 f#4 d5"
+      , "g4 d5 f#4 d5 g4 d5 a4 d5 bb4 . d5 . bb4 . d5 ."
+      , "eb5 . g4 . eb5 . g4 . c5 . a4 . c5 . a4 .", "d5 . f4 . d5 . f4 . bb4 . g4 . bb4 . g4 ."
+      , "c#5 . e4 . c#5 . e4 . a4 . f4 . a4 . f4 .", "g4 . c#4 . g4 . c#4 . f4 . d4 . f4 . d4 ."
+      , "e4 . bb3 . e4 . bb3 ." ]
+    low' = unwords
+      [ "a4 g4 a4 f4 a4 e4 a4", "d4 a4 c#4 a4 d4 a4 e4 a4 f4 a4 a3 a4 b3 a4 c#4 a4"
+      , "d4 a4 c#4 a4 d4 a4 e4 a4 f4 . f#4 . g4 . c4 .", "bb3 . a3 . bb3 . c4 . d4 . f#3 . g3 . a3 ."
+      , "bb3 . a3 . bb3 . f#3 . g3 g4 g3 g4 d4 g4 d4 g4", times 4 "c4 eb4", times 4 "c4 f4"
+      , times 4 "bb3 d4", times 4 "bb3 e4", times 4 "a3 c#4", times 4 "f3 d4"
+      , times 4 "e3 bb3", times 4 "d3 a3", times 4 "e3 g3" ]
+
+ending :: [Event]
+ending = concat
+  [ chord 170 "d2 d4 f3 a3", rest 50 -- not Bach's: it leads to the last three bars
+  , chord 105 "g2 d4 bb3 a4 g3", chord 105 "bb2 d4 bb3 g4 g3", chord 110 "e2 c#4 e4 g4 bb3", chord 110 "f2 d4 - f4 a3"
+  , chord 115 "a2 d4 a3 e4", chord 115 "a2 c4 a3 e4", chord 125 "bb2 c4 d4 - f3", chord 140 "g2 bb3 d4 - g3"
+  , chord 600 "d2 a3 d4 d3 f3", rest 500 ]
+
+score :: [Event]
+score = toccata ++ fugue ++ ending
+
+-- At most nine keys sound at once.
+places :: Int
+places = 9
+
+-- Harmonics of a cosine x, by their strengths (Chebyshev polynomials).
+harmonics :: [Sig] -> Sig -> Sig
+harmonics strengths x = sum (zipWith (*) strengths (tail waves))
+  where waves = 1 : x : zipWith (\\a b -> 2 * x * b - a) waves (tail waves)
+
+-- Jumps to 1 on a click, then falls to 1/e in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- One place in the chords. It has two sets of pipes that take turns, so a
+-- note can fade while the next one starts. Each set has a pipe per stop.
+pipes :: [Sig] -> Sig -> Sig -> [Sig]
+pipes stops isPedal note = [pipe turn, pipe (1 - turn)]
+  where
+    strike = (1 - S.eq note (S.delay 1 note)) * S.gt note 0
+    turn = feedback (\\y -> S.switch strike (1 - y) y)
+    pipe mine = sum (zipWith (*) stops [bourdon, principal, octave, fifteenth, mixture, trumpet]) * (1 + isPedal * 0.6)
+      where
+        hit = strike * mine
+        f = S.mtof (feedback (\\y -> S.switch hit note y))
+        on = mine * S.gt note 0
+        wind start = S.slide start 1800 on -- small pipes speak faster
+        bourdon = harmonics [1, 0.1, 0.2] (S.cycle (f * 0.5)) * wind 1500 * 0.6
+        principal = (harmonics [1, 0.6, 0.35, 0.22, 0.12, 0.07] (S.cycle f) + chiff) * wind 800 * 0.45
+        octave = harmonics [1, 0.45, 0.2, 0.1] (S.cycle (f * 2.0011)) * wind 500 * 0.32
+        fifteenth = harmonics [1, 0.35, 0.12] (S.cycle (f * 3.9975)) * wind 350 * 0.22
+        mixture = sum [S.cycle (lower (lower (f * k))) | k <- [3.0005, 5.9985, 8.004, 11.996, 16.01]] * wind 250 * 0.11
+        trumpet = (S.tanh (S.cycle (f * (1 - isPedal * 0.5) * 0.9995) * 3 + 1) - 0.23135) * wind 600 * 0.34
+        chiff = (S.cycle (f * 2.97) + S.noise "wind" * 0.5) * decay 28 hit * 0.35 -- the start of a flue pipe
+        lower h = S.switch (S.gt h 6500) (h * 0.5) h -- the smallest pipes repeat an octave lower
+
+-- Nine keys and six stops in, left and right out. Each key has a gen of its
+-- own: one gen for all of them is too long for a browser to run fast.
+organ :: Patch s (Node s)
+organ = subpatcher "organ" (replicate (places + 6) MInt) $ \\ins -> do
+  let (keys, stops) = splitAt places ins
+  left <- O.times_ [0.12]
+  right <- O.times_ [0.12]
+  zipWithM_ (\\isPedal k -> do
+    sound <- gen 7 (\\sigs -> case sigs of
+      note : pulled -> case pipes (map (S.slide 1500 1500) pulled) isPedal note of
+        [a, b] -> [a * 0.75 + b * 0.35, a * 0.35 + b * 0.75]
+        _ -> []
+      _ -> [])
+    k ~> sound
+    zipWithM_ (\\n stop -> stop ~> inl n sound) [1 ..] stops
+    sound ~> left
+    out 1 sound ~> right) (1 : repeat 0) keys
+  pure [out 0 left, out 0 right]
+
+-- A large stone church: eight echoes that repeat for four seconds and lose
+-- their highs, then three filters that blur them.
+church :: [Sig] -> [Sig]
+church [left, right, size] = [S.tanh (left * 0.8 + room 0 left right), S.tanh (right * 0.8 + room 41 right left)]
+  where
+    room shift near far = blur 241 (blur 557 (blur 1051 echoes))
+      where
+        echoes = sum [echo (d + shift) | d <- [1949, 2203, 2477, 2767, 3067, 3389, 3701, 4003]] * S.slide 2000 2000 size * 0.0035
+        x = S.delay 960 (near * 0.7 + far * 0.3)
+        echo d = S.delay d (S.feedbackN d (\\y -> x + soft y * realToFrac (10 ** (-3 * fromIntegral d / (48000 * 4.2)) :: Double)))
+    soft u = feedback (\\y -> y + (u - y) * 0.55)
+    blur d u = S.delay d v - v * 0.6
+      where v = S.feedbackN d (\\y -> u + y * 0.6)
+church _ = []
+
+-- A list in a table: an index in, the number there out.
+table :: [Int] -> Patch s (Node s)
+table list = do
+  numbers <- O.loadbang [] >- message (unwords (map show list))
+  look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length list)]
+  numbers ~> inl 1 look
+  pure look
+
+-- The organist: a bang every hundredth of a second in, nine keys out.
+organist :: Patch s (Node s)
+organist = subpatcher "organist" [Bang] $ \\ins -> case ins of
+  [tick] -> do
+    wait <- O.counter [0] -- its highest count is the length of the event
+    now <- select [0]
+    event <- O.counter [fromIntegral (length score - 1)]
+    len <- table (map (subtract 1 . fst) score)
+    tick ~> wait
+    wait ~> now
+    now ~> event
+    event ~> len
+    len ~> inl 4 wait
+    mapM (\\k -> do
+      t <- table [(keys ++ repeat 0) !! k | (_, keys) <- score]
+      event ~> t
+      pure (out 0 t)) [0 .. places - 1]
+  _ -> pure []
+
+-- Code in a subpatcher, which keeps the drawing small.
+boxed :: String -> [Msg] -> ([Sig] -> [Sig]) -> Patch s (Node s)
+boxed name kinds code = subpatcher name kinds $ \\ins -> do
+  g <- gen (length kinds) code
+  zipWithM_ (\\k x -> x ~> inl k g) [0 ..] ins
+  pure [out 0 g, out 1 g]
+
+patch :: Patch s ()
+patch = do
+  let stops = ["bourdon 16", "principal 8", "octave 4", "fifteenth 2", "mixture", "trumpet 8"]
+  mapM_ comment (stops ++ ["church", "speed"])
+  first <- subpatcher "first values" [] $ \\_ ->
+    mapM (fmap (out 0) . O.loadmess) (map (const [1]) stops ++ [[60], [50]])
+  start <- O.toggle []
+  let set k box = do { out k first ~> box; pure box } -- boxes as wide as their labels
+      slider low size = ui "slider" (66, 140) [[Signal, MList]] [MAny] [""] [("size", size), ("min", low)]
+  pulled <- mapM (\\k -> ui "toggle" (66, 66) [[Signal, MList]] [MInt] ["int"] [] >>= set k) [0 .. 5]
+  size <- slider 0 101 >>= set 6
+  speed <- slider 50 101 >>= set 7
+  tick <- O.rdiv [1000.0] -- at speed 100, a hundredth of a second
+  metro <- O.metro [10]
+  player <- organist
+  sound <- organ
+  space <- boxed "church" [Signal, Signal, MInt] church
+  speakers <- O.ezdac_ []
+  speed ~> tick
+  tick ~> inl 1 metro
+  start ~> metro
+  metro ~> player
+  mapM_ (\\k -> out k player ~> inl k sound) [0 .. places - 1]
+  zipWithM_ (\\k stop -> stop ~> inl k sound) [places ..] pulled
+  sound ~> space
+  out 1 sound ~> inl 1 space
+  size ~> inl 2 space
+  space ~> speakers
+  out 1 space ~> inl 1 speakers
 `,
 drums: `module Patch where
 

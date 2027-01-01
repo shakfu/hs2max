@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- A playground example with a church organ: the opening of Bach's Toccata and Fugue in D minor (BWV 565), the start of its fugue and its last chords. Six toggles pull the stops, and sliders set the size of the church and the speed.
+
 - A playground example in the style of 1980s TV chase music: the filter of the acid bass example, with sliders for its cutoff and resonance, gated drums, tom fills, and a lead synthesizer with bends and vibrato. The tune is original.
 
 ## [0.2.0]
