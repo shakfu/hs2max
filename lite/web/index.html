@@ -85,6 +85,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="synthpop">Synth-pop intro (bass, drums, pad, lead)</option>
       <option value="heavy">Heavy synth bass (dance track)</option>
       <option value="ritz">Puttin' on the Ritz (with sliders)</option>
+      <option value="chase">80s TV car chase (acid bass, synth guitar)</option>
       <option value="acid">Acid bass (saw~ and lores~)</option>
       <option value="bells">FM bells with echo (tapin~, tapout~)</option>
       <option value="drift">Two players drift apart</option>
@@ -783,6 +784,260 @@ patch = do
   metro ~> players
   ms ~> inl 1 players
   zipWithM_ (\\k x -> x ~> inl k players) [2 ..] (drop 1 values)
+  players ~> speakers
+  out 1 players ~> inl 1 speakers
+`,
+chase: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- An original tune in the style of 1980s TV chase music: the filter of the
+-- acid bass example, gated drums, and a synthesizer played like a guitar.
+-- Press Play, then drag the sliders to open the bass filter.
+
+-- A part has one number per sixteenth; 0 is a rest. 24 bars:
+-- 1 bass, 5 snare and chords, 9 lead, 17 break, 21 lead again.
+steps :: Int
+steps = 16 * 24
+
+-- Bars from, up to and including.
+bars :: Int -> Int -> [Int] -> [Int]
+bars from to part = replicate (16 * (from - 1)) 0 ++ take (16 * (to - from + 1)) (cycle part)
+
+-- Parts laid on top of each other; the later one wins.
+layers :: [[Int]] -> [Int]
+layers = foldr (\\part rest -> take steps (zipWith over (part ++ repeat 0) (rest ++ repeat 0))) []
+  where over a b = if b > 0 then b else a
+
+hits :: String -> [Int]
+hits = map (\\c -> if c == '.' then 0 else fromEnum c - fromEnum '0')
+
+-- A bass note and three notes above it, for each bar.
+chords :: [[Int]]
+chords = replicate 4 fsm ++ verse ++ verse ++ verse ++ [bm, d, e, fsm] ++ verse
+  where
+    verse = [fsm, d, a, e]
+    fsm = [30, 57, 61, 66]
+    d = [38, 57, 62, 66]
+    a = [33, 57, 61, 64]
+    e = [40, 56, 59, 64]
+    bm = [35, 59, 62, 66]
+
+acidLine, stabLine, tomLine, snareLine, leadLine :: [Int]
+acidLine = concat (zipWith riff [0 :: Int ..] (map head chords))
+  where
+    riff k root = map (\\up -> if up < 0 then 0 else root + up) (if even k then one else two)
+    one = [0, 0, 12, 0, -1, 0, 12, 7, 0, -1, 12, 0, 0, 7, -1, 12]
+    two = [0, 0, 12, 0, -1, 0, 12, 7, 0, 12, -1, 0, 7, 12, 19, 12]
+stabLine = layers [onRoots "1..............." 5 16, onRoots "1..1..1.....1.1." 17 20, onRoots "1..............." 21 24]
+  where onRoots rhythm from to = bars from to [hit * (head c + 12) | c <- drop (from - 1) chords, hit <- hits rhythm]
+tomLine = layers [bars bar bar (replicate 10 0 ++ [57, 57, 52, 52, 47, 45]) | bar <- [4, 8, 16, 18, 20, 24]]
+snareLine = layers [bars 5 24 (hits "....1.......1..."), bars 20 20 (hits "....1...1.1.1111")]
+
+-- The lead: notes and lengths. 1 stops the note, and bend 78 is a note that
+-- starts two semitones lower, as on a guitar string.
+leadLine = layers [bars 9 16 (melody (verse1 ++ verse2)), bars 21 24 (melody verse2)]
+  where
+    melody = concatMap (\\(note, n) -> note : replicate (n - 1) 0)
+    verse1 =
+      [ (1, 2), (73, 2), (76, 1), (bend 78, 7), (76, 2), (73, 2)
+      , (74, 3), (73, 3), (69, 6), (1, 2), (66, 1), (69, 1)
+      , (bend 73, 8), (76, 2), (73, 2), (71, 2), (69, 2)
+      , (71, 6), (68, 2), (71, 2), (bend 76, 6) ]
+    verse2 =
+      [ (1, 2), (78, 2), (80, 1), (bend 81, 7), (80, 2), (78, 2)
+      , (78, 3), (76, 3), (74, 6), (1, 2), (73, 1), (74, 1)
+      , (76, 4), (bend 81, 6), (80, 1), (78, 1), (76, 4)
+      , (80, 2), (78, 2), (bend 83, 10), (1, 2) ]
+
+bend :: Int -> Int
+bend note = note + 100
+
+-- Jumps to the click's height, then falls to 1/e of it in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- 1 for ms milliseconds after a click, then 0: the gate of a gated reverb.
+gate :: Int -> Sig -> Sig
+gate ms click = S.slide 50 300 (S.lt count (fromIntegral (48 * ms)))
+  where count = feedback (\\y -> S.switch click 0 (y + 1)) + S.lt (held click 1) 0.5 * 1000000
+
+-- The value at the last click.
+held :: Sig -> Sig -> Sig
+held click x = feedback (\\y -> S.switch click x y)
+
+saw :: Sig -> Sig
+saw f = S.phasor f * 2 - 1
+
+-- Four one-pole lowpasses in a loop. c sets the cutoff, r the resonance.
+ladder :: Sig -> Sig -> Sig -> Sig
+ladder c r x = feedback (\\y -> pole (pole (pole (pole (S.tanh (x - y * r))))))
+  where pole u = feedback (\\y -> y + (u - y) * c)
+
+bandpass :: Double -> Double -> Sig -> Sig
+bandpass hz q = S.biquad (a / n) 0 (-a / n) (-2 * cos w / n) ((1 - a) / n)
+  where { w = 2 * pi * hz / 48000; a = sin w / (2 * q); n = 1 + a }
+
+both :: Sig -> [Sig]
+both x = [x, x]
+
+-- An instrument: a click and a note in, left and right out.
+kick, snare, hat, tom, stab, pad, lead :: Sig -> Sig -> [Sig]
+kick click _ = both (S.tanh (S.cycle (47 + decay 16 click * 240) * decay 130 click * 2) * 0.5)
+snare click _ = [crack + room "left", crack + room "right"]
+  where
+    crack = (S.cycle 196 * decay 50 click + bandpass 2400 0.6 (S.noise "snare") * decay 60 click) * 0.45
+    room side = bandpass 1500 0.4 (S.noise side) * gate 210 click * 0.16
+hat click loud = [hiss, hiss * 0.6]
+  where { hiss = (n - S.delay 1 n) * decay 20 (click * loud) * 0.035; n = S.noise "hat" }
+tom click note = [skin * 0.9 + room "left", skin * 0.6 + room "right"]
+  where
+    skin = S.cycle (S.mtof (held click note) * (1 + decay 45 click * 0.9)) * decay 170 click * 0.5
+    room side = bandpass 600 0.5 (S.noise side) * gate 180 click * 0.1
+stab click note = [side 1.004, side 0.996]
+  where
+    f = S.mtof (held click note)
+    side detune = ladder (decay 160 click * 0.3 + 0.02) 0.4 (sum [saw (f * k) + saw (f * k * detune) | k <- [1, 1.5, 2, 4]] * 0.3)
+      * decay 260 click * 0.5
+pad _ note = [side 0.997, side 1.003]
+  where
+    f = S.mtof (held (S.gt note 0) note)
+    side detune = ladder 0.055 0.5 (saw f + saw (f * detune)) * S.slide 9000 9000 (S.gt note 0) * 0.1
+lead click code = [dry + echo 18288 dry, dry + echo 24384 dry] -- 3 and 4 sixteenths
+  where
+    bent = S.gt (held click code) 100
+    note = held click code - bent * 100
+    bending = bent * decay 70 click * (-2)
+    vibrato = S.cycle 5.6 * (1 - decay 350 click) * 0.25 -- it grows while a note is held
+    f = S.mtof (S.slide 250 250 note + bending + vibrato)
+    string = S.tanh ((saw f * 1.5 + saw (f * 1.004) * 0.5) * 2) -- overdrive, then the speaker box
+    dry = ladder (decay 300 click * 0.12 + 0.16) 0.9 string * S.slide 200 2500 (S.gt note 1.5) * (decay 1500 click * 0.6 + 0.4) * 0.5
+    echo d x = S.feedbackN d (\\y -> (S.delay d x + y) * 0.35)
+
+-- A part as a table: a step in, its number out.
+table :: [Int] -> Patch s (Node s)
+table part = do
+  list <- O.loadbang [] >- message (unwords (map show part))
+  look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length part)]
+  list ~> inl 1 look
+  pure look
+
+-- A table, and the instrument that plays it.
+play :: String -> [Int] -> (Sig -> Sig -> [Sig]) -> Patch s (Node s)
+play name part voice = subpatcher name [Signal, MInt] $ \\ins -> case ins of
+  [click, step] -> do
+    look <- table part
+    sound <- gen 2 (\\sigs -> case sigs of
+      { [c, n] -> voice (c * S.gt n 0) n; _ -> [] })
+    step ~> look
+    look ~> inl 1 sound
+    click ~> sound
+    pure [out 0 sound, out 1 sound]
+  _ -> pure []
+
+-- The acid bass: each note restarts one envelope, which opens the filter and
+-- the volume. A slow sine changes how far the filter opens.
+acid :: Patch s (Node s)
+acid = subpatcher "acid" [MInt, MInt, MInt] $ \\ins -> case ins of
+  [step, cutoff, resonance] -> do
+    look <- table acidLine
+    notes <- select [0] -- its right outlet has all but the rests
+    fan <- trigger [TBang, TInt] -- right to left: set the note, then the envelope
+    pitch <- O.mtof []
+    osc <- O.saw_ []
+    shape <- message "1 3 0 200" -- to 1 in 3 ms, then to 0 in 200 ms
+    env <- O.line_ []
+    sweep <- O.cycle_ [0.1] >- O.times_ [0.3] >- O.plus_ [1]
+    open <- pure cutoff >- message "$1 30" >- O.line_ []
+    top <- O.times_ []
+    depth <- O.times_ []
+    freq <- O.plus_ [120]
+    peak <- O.times [0.01]
+    filt <- O.lores_ [500, 0.8]
+    amp <- O.times_ []
+    drive <- O.times_ [2] >- O.tanh_ []
+    level <- O.times_ [0.75]
+    step ~> look
+    look ~> notes
+    out 1 notes ~> fan
+    out 1 fan ~> pitch
+    pitch ~> osc
+    out 0 fan ~> shape
+    shape ~> env
+    open ~> top
+    sweep ~> inl 1 top
+    env ~> depth
+    top ~> inl 1 depth
+    depth ~> freq
+    resonance ~> peak
+    osc ~> filt
+    freq ~> inl 1 filt
+    peak ~> inl 2 filt
+    filt ~> amp
+    env ~> inl 1 amp
+    amp ~> drive
+    drive ~> level
+    pure [out 0 level]
+  _ -> pure []
+
+-- The metro's bangs and the two sliders in, left and right out.
+band :: Patch s (Node s)
+band = subpatcher "band" [Bang, MInt, MInt] $ \\ins -> case ins of
+  [tick, cutoff, resonance] -> do
+    step <- O.counter [fromIntegral (steps - 1)]
+    fan <- trigger [TBang, TInt] -- right to left: set the notes, then click
+    click <- O.click_ []
+    bass <- acid
+    players <- sequence
+      ( [ play "kick" (bars 1 24 (hits "1.....1.1......." ++ hits "1.....1.1..1....")) kick
+        , play "hat" (bars 1 24 (hits "3121312131213122")) hat
+        , play "snare" snareLine snare
+        , play "toms" tomLine tom
+        , play "stab" stabLine stab ]
+        ++ [play ("pad " ++ show k) (bars 5 24 (drop 64 (concatMap (replicate 16 . (!! k)) chords))) pad | k <- [1 .. 3]]
+        ++ [play "lead" leadLine lead] )
+    mix <- mapM (const (O.times_ [0.8])) [0, 1 :: Int]
+    warm <- mapM (const (O.tanh_ [])) mix
+    tick ~> step
+    step ~> fan
+    out 0 fan ~> click
+    out 1 fan ~> bass
+    cutoff ~> inl 1 bass
+    resonance ~> inl 2 bass
+    mapM_ (bass ~>) mix
+    mapM_ (\\p -> do
+      click ~> p
+      out 1 fan ~> inl 1 p
+      zipWithM_ (\\k m -> out k p ~> m) [0 ..] mix) players
+    zipWithM_ (~>) mix warm
+    pure (map (out 0) warm)
+  _ -> pure []
+
+-- A label, and a slider of the same width with its value below it.
+control :: Out s -> Int -> Int -> Patch s (Node s)
+control first low high = do
+  slider <- ui "slider" (66, 140) [[Signal, MList]] [MAny] [""]
+    [("size", fromIntegral (high - low + 1)), ("min", fromIntegral low)]
+  first ~> slider
+  pure slider >- O.number []
+
+patch :: Patch s ()
+patch = do
+  mapM_ comment ["cutoff", "resonance"]
+  first <- subpatcher "first values" [] $ \\_ -> mapM (fmap (out 0) . O.loadmess) [[1000], [80]]
+  start <- O.toggle []
+  cutoff <- control (out 0 first) 100 5000
+  resonance <- control (out 1 first) 0 97
+  metro <- O.metro [127] -- 118 beats a minute
+  players <- band
+  speakers <- O.ezdac_ []
+  start ~> metro
+  metro ~> players
+  cutoff ~> inl 1 players
+  resonance ~> inl 2 players
   players ~> speakers
   out 1 players ~> inl 1 speakers
 `,

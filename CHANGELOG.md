@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ## [Unreleased]
 
+### Added
+
+- A playground example in the style of 1980s TV chase music: the filter of the acid bass example, with sliders for its cutoff and resonance, gated drums, tom fills, and a lead synthesizer with bends and vibrato. The tune is original.
+
 ## [0.2.0]
 
 ### Added
