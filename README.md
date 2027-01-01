@@ -372,6 +372,7 @@ make serve-web  # open http://localhost:8000
 ```sh
 make test   # includes must-not-compile cases (test/fail), py2max agreement, lite-spec
 make build-aihc  # writes build/aihc/hs2max-demo and hs2max-probe with aihc -O2
+make test-aihc   # spec and lite-spec built by aihc; aihc must reject test/fail
 make test-mhs   # lite-spec under the vendored MicroHs
 make hs2max-lite  # writes build/dist/hs2max-lite
 make check-lite   # checks build/dist/hs2max-lite runs alone; reports size and timings
@@ -387,6 +388,6 @@ make probe-vectors  # after make probe-fixture: rewrite test/data/probe-vectors.
 make gen    # regenerate bindings after a py2max upgrade
 ```
 
-`make build-aihc` needs [aihc](https://github.com/ai-haskell-compiler/aihc#install) (an alternative haskell compiler, tested with 1.4.1), not GHC. aihc writes its dependency plan to `aihc.lock`. `make test` uses GHC and does not test these binaries. To run one outside make, put `py2max` on the PATH or set `HS2MAX_PY2MAX`.
+`make build-aihc` needs [aihc](https://github.com/ai-haskell-compiler/aihc#install) (an alternative haskell compiler, tested with 1.4.1), not GHC. aihc writes its dependency plan to `aihc.lock`. `make test-aihc` also needs GHC, which `spec` runs. aihc rejects every patch in `test/fail`, but its errors for a missing inlet or outlet are harder to read than GHC's. To run a binary outside make, put `py2max` on the PATH or set `HS2MAX_PY2MAX`.
 
 The Makefile looks for py2max at `~/projects/personal/py2max`. Override it with `make test PY2MAX=/path/to/py2max`. Without py2max, `cabal test` runs everything except the py2max bridge tests, which report as pending.

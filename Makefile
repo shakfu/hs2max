@@ -1,4 +1,4 @@
-.PHONY: build build-aihc test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors player-probe player-probe-fixture gen
+.PHONY: build build-aihc test test-aihc test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors player-probe player-probe-fixture gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -13,6 +13,11 @@ AIHC ?= aihc
 
 build-aihc:
 	$(AIHC) build . -O2 --build-root build/aihc-target -o build/aihc
+
+# Run spec and lite-spec built by aihc, and check that aihc rejects the
+# test/fail cases. spec runs GHC too, hence build.
+test-aihc: build
+	python3 -I scripts/test_aihc.py "$(AIHC)"
 
 test: build
 	cabal test all --test-show-details=direct
