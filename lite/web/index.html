@@ -83,6 +83,7 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="bach">Bach: Prelude in C (plucked strings)</option>
       <option value="organ">Bach: Toccata and Fugue (church organ)</option>
       <option value="drums">Drum machine (patterns as text)</option>
+      <option value="taiko">Taiko drums (physical model)</option>
       <option value="synthpop">Synth-pop intro (bass, drums, pad, lead)</option>
       <option value="heavy">Heavy synth bass (dance track)</option>
       <option value="ritz">Puttin' on the Ritz (with sliders)</option>
@@ -539,6 +540,187 @@ patch = do
   drums <- sequence [drum "kick" kicks kick, drum "snare" snares snare, drum "hat" hats hat]
   speakers <- O.ezdac_ []
   mapM_ (\\d -> do { step ~> d; d ~> speakers; d ~> inl 1 speakers }) drums
+`,
+taiko: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Data.List (transpose)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- An original piece for an ensemble of Japanese drums. A section has its
+-- length in bars and a line per drum: big drum, three barrel drums, two rope
+-- drums, two small drums, rims, bell. A line has a character per sixteenth,
+-- 1 to 9 for a stroke from soft to hard, and repeats until its section ends.
+song :: [(Int, [String])]
+song =
+  [ (3, ["9.........7.......7.....7....7...7..8..8.8.8.899", o, o, o, o, o])
+  , (1, [ring, ring, o, o, o, o])
+  , (4, ["9.......7.......", o, o, "6.346.346.346.34", o, "7...5...7...5..."])
+  , (4, ["9.......9..7....", "9..6..8...6.8...", o, "6.346.346.346.34", "....7.......7..7", "7...5...7...5..."])
+  , (4, ["9.....8...9.....", "9.559.559.55995.", "..5..5..7.5.7.57", "7447447447447474", "....7.......7..7", spread 5])
+  , (1, replicate 5 "9..9..9..9..9.9." ++ [o])
+  , (1, [ring, ring, o, o, "............7.77", o])
+  , (4, [ "9...............", "9.99.99.9...............9.99.999", "........8.88.88.8.888.8........."
+        , "3.323.323.323.32", o, "7...5...7...5..." ])
+  , (4, ["9..9..9.9..9..9.", "9.669.6696.69669", "7.77.77.7.77.777", "8446844684468468", "..7...7...7...77", spread 7])
+  , (2, [o, swell, swell, swell, o, o])
+  , (1, replicate 5 "9...9...9.9.9999" ++ [o])
+  , (3, replicate 6 ring) ]
+  where
+    o = "."
+    ring = '9' : replicate 47 '.'
+    swell = concatMap (replicate 4) "12345678"
+    spread n = [if mod (k * n) 16 < n then '7' else '.' | k <- [0 .. 15 :: Int]] -- n strokes, evenly spread
+
+-- The lines of each drum, joined.
+parts :: [[Int]]
+parts = [concat [take (16 * n) (cycle (map stroke line)) | (n, line) <- zip (map fst song) drum'] | drum' <- transpose (map snd song)]
+  where stroke c = if c == '.' then 0 else fromEnum c - fromEnum '0'
+
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- The value at the last stroke.
+held :: Sig -> Sig -> Sig
+held hit x = feedback (\\y -> S.switch hit x y)
+
+-- One way a skin can ring: a resonance at f Hz that fades in ms. A blow sets
+-- it going, and the next blow adds to what still rings.
+ringing :: Sig -> Double -> Sig -> Sig
+ringing f ms blow = feedback (\\y -> blow * w + y * (2 * r * cosine) - S.delay 1 y * (r * r))
+  where
+    r = realToFrac (exp (-1 / (48 * ms)))
+    w = f * realToFrac (2 * pi / 48000 :: Double)
+    cosine = 1 - w * w * (0.5 - w * w * (1 / 24 - w * w / 720))
+
+-- A mallet: a hard stroke is short and bright, a soft one long and dull.
+mallet :: Sig -> Sig -> Sig -> Sig
+mallet hit strength hard = lowpass (lowpass (hit * strength))
+  where
+    lowpass x = feedback (\\y -> y + (x - y) * c)
+    c = held hit strength * hard * 0.5 + 0.02
+
+-- The modes of a round skin. The stroke stretches it, so the pitch falls.
+skin :: Double -> Sig -> Sig -> Sig -> Sig -> Sig
+skin ms f hit strength hard = sum [ringing (f * realToFrac k * bend) (ms * time) blow * level | (k, level, time) <- modes] + stick
+  where
+    modes = [(1, 1, 1), (1.594, 0.8, 0.6), (2.136, 0.65, 0.42), (2.296, 0.6, 0.36), (2.653, 0.5, 0.3), (2.918, 0.45, 0.24), (3.5, 0.4, 0.2)]
+    bend = 1 + decay 45 (hit * strength) * 0.12
+    blow = mallet hit strength hard
+    stick = S.biquad 0.12 0 (-0.12) (-1.7) 0.76 (S.noise "stick") * decay 9 (hit * strength) * hard * 4
+
+-- An instrument: a click, the strength of the stroke, and the sliders for
+-- size and force in; left and right out.
+type Voice = Sig -> Sig -> Sig -> Sig -> [Sig]
+
+-- Players with a drum each: how late they are, in samples, their tuning, and
+-- their place from left to right.
+players :: Double -> Sig -> [(Int, Sig, Sig)] -> Voice
+players ms f group click strength size force = [sum [x * (1 - place) | (x, place) <- sounds], sum [x * place | (x, place) <- sounds]]
+  where
+    sounds = [(skin ms (f * tune / size) (S.delay late click) strength force, place) | (late, tune, place) <- group]
+
+-- Things that ring at fixed pitches: wood and metal.
+bars :: [(Sig, Double)] -> Sig -> Voice
+bars modes place click strength _ force = [x * (1 - place), x * place]
+  where x = sum [ringing f ms (mallet click strength (force * 2)) | (f, ms) <- modes]
+
+ensemble :: [(String, Double, Voice)]
+ensemble =
+  [ ("big", 1, players 1300 46 [(0, 1, 0.5)])
+  , ("barrel", 0.5, players 480 88 [(0, 1, 0.2), (260, 1.05, 0.5), (590, 0.96, 0.8)])
+  , ("rope", 0.55, players 280 150 [(0, 1, 0.75), (380, 1.04, 0.35)])
+  , ("small", 0.95, players 85 320 [(0, 1, 0.3), (170, 1.03, 0.7)])
+  , ("rims", 1.2, bars [(830, 14), (1390, 10), (2230, 7), (3350, 5)] 0.6)
+  , ("bell", 0.45, bars [(2090, 160), (3130, 110), (4270, 80), (5410, 50)] 0.35) ]
+
+-- A concert hall: eight echoes that repeat for two seconds and lose their
+-- highs, then two filters that blur them.
+hall :: [Sig] -> [Sig]
+hall [left, right, size] = [S.tanh (left * 0.36 + room 0 left right), S.tanh (right * 0.36 + room 37 right left)]
+  where
+    room shift near far = blur 241 (blur 701 (sum [echo (d + shift) | d <- [1423, 1601, 1811, 2039, 2273, 2531, 2797, 3083]])) * size * 0.001
+      where
+        x = S.delay 700 (near * 0.7 + far * 0.3)
+        echo d = S.delay d (S.feedbackN d (\\y -> x + soft y * realToFrac (10 ** (-3 * fromIntegral d / (48000 * 2.1)) :: Double)))
+    soft u = feedback (\\y -> y + (u - y) * 0.45)
+    blur d u = S.delay d v - v * 0.6
+      where v = S.feedbackN d (\\y -> u + y * 0.6)
+hall _ = []
+
+-- A part in a table, and the drum that plays it. No two strokes are alike.
+play :: (String, Double, Voice) -> [Int] -> Patch s (Node s)
+play (name, level, voice) part = subpatcher name [Signal, MInt, MInt, MInt] $ \\ins -> case ins of
+  [click, step, size, force] -> do
+    list <- O.loadbang [] >- message (unwords (map show part))
+    look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length part)]
+    sound <- gen 4 (\\sigs -> case sigs of
+      [c, n, s, h] ->
+        let hit = c * S.gt n 0
+            strength = n * n / 81 * (1 + held hit (S.noise "hand") * 0.15)
+        in map (* realToFrac level) (voice hit strength (s * 0.01) (h * 0.01))
+      _ -> [])
+    list ~> inl 1 look
+    step ~> look
+    look ~> inl 1 sound
+    zipWithM_ (\\k x -> x ~> inl k sound) [0, 2, 3] [click, size, force]
+    pure [out 0 sound, out 1 sound]
+  _ -> pure []
+
+-- The metro's bangs and three sliders in, left and right out.
+band :: Patch s (Node s)
+band = subpatcher "drums" [Bang, MInt, MInt, MInt] $ \\ins -> case ins of
+  [tick, size, force, space] -> do
+    step <- O.counter [fromIntegral (length (head parts) - 1)]
+    fan <- trigger [TBang, TInt] -- right to left: set the strokes, then click
+    click <- O.click_ []
+    drums <- mapM (uncurry play) (zip ensemble parts)
+    room <- subpatcher "hall" [Signal, Signal, MInt] $ \\signals -> do
+      g <- gen 3 hall
+      zipWithM_ (\\k x -> x ~> inl k g) [0 ..] signals
+      pure [out 0 g, out 1 g]
+    tick ~> step
+    step ~> fan
+    out 0 fan ~> click
+    mapM_ (\\d -> do
+      click ~> d
+      out 1 fan ~> inl 1 d
+      size ~> inl 2 d
+      force ~> inl 3 d
+      d ~> room
+      out 1 d ~> inl 1 room) drums
+    space ~> inl 2 room
+    pure [out 0 room, out 1 room]
+  _ -> pure []
+
+-- The sliders: name, lowest, highest and first value.
+sliders :: [(String, Int, Int, Int)]
+sliders = [("speed", 60, 200, 126), ("drum size", 50, 200, 100), ("force", 10, 100, 70), ("hall", 0, 100, 50)]
+
+patch :: Patch s ()
+patch = do
+  mapM_ (\\(name, _, _, _) -> comment name) sliders
+  first <- subpatcher "first values" [] $ \\_ ->
+    mapM (\\(_, low, _, v) -> fmap (out 0) (O.loadmess [fromIntegral (v - low)])) sliders
+  start <- O.toggle []
+  values <- mapM (\\(k, (_, low, high, _)) -> do
+    slider <- ui "slider" (66, 140) [[Signal, MList]] [MAny] [""] -- as wide as its label
+      [("size", fromIntegral (high - low + 1)), ("min", fromIntegral low)]
+    out k first ~> slider
+    pure slider >- O.number []) (zip [0 ..] sliders)
+  ms <- O.rdiv [15000.0] -- a step is a quarter of a beat
+  metro <- O.metro [119]
+  drums <- band
+  speakers <- O.ezdac_ []
+  mapM_ (~> ms) (take 1 values)
+  ms ~> inl 1 metro
+  start ~> metro
+  metro ~> drums
+  zipWithM_ (\\k x -> x ~> inl k drums) [1 ..] (drop 1 values)
+  drums ~> speakers
+  out 1 drums ~> inl 1 speakers
 `,
 synthpop: `module Patch where
 

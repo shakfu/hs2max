@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- A playground example for an ensemble of Japanese drums. The drums are physical models: a mallet sets the modes of a round skin ringing. The score is text, with a line per drum, and sliders set the speed, the size of the drums, the force of the strokes and the hall. The piece is original.
+
 - A playground example with a church organ: the opening of Bach's Toccata and Fugue in D minor (BWV 565), the start of its fugue and its last chords. Six toggles pull the stops, and sliders set the size of the church and the speed.
 
 - A playground example in the style of 1980s TV chase music: the filter of the acid bass example, with sliders for its cutoff and resonance, gated drums, tom fills, and a lead synthesizer with bends and vibrato. The tune is original.
