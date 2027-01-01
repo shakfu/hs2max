@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `make build-aihc` builds `hs2max-demo` and `hs2max-probe` with [aihc](https://github.com/ai-haskell-compiler/aihc) at `-O2`, into `build/aihc`. The patches they write are byte-identical to the GHC build's. The `hs2max-demo` binary is 1.9 MB.
+
 - A playground example for an ensemble of Japanese drums. The drums are physical models: a mallet sets the modes of a round skin ringing. The score is text, with a line per drum, and sliders set the speed, the size of the drums, the force of the strokes and the hall. The piece is original.
 
 - A playground example with a church organ: the opening of Bach's Toccata and Fugue in D minor (BWV 565), the start of its fugue and its last chords. Six toggles pull the stops, and sliders set the size of the church and the speed.

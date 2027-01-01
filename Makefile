@@ -1,4 +1,4 @@
-.PHONY: build test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors player-probe player-probe-fixture gen
+.PHONY: build build-aihc test test-mhs demo demo-lite examples-lite hs2max-lite check-lite web test-player test-page test-web serve-web probe probe-fixture probe-vectors player-probe player-probe-fixture gen
 
 # py2max checkout: generates bindings, and runs layout/validation in tests.
 PY2MAX ?= $(HOME)/projects/personal/py2max
@@ -6,6 +6,13 @@ export HS2MAX_PY2MAX ?= uv run --project "$(PY2MAX)" py2max
 
 build:
 	cabal build all
+
+# Build the executables with aihc (https://github.com/ai-haskell-compiler/aihc)
+# into build/aihc. aihc also writes aihc.lock, its dependency plan, here.
+AIHC ?= aihc
+
+build-aihc:
+	$(AIHC) build . -O2 --build-root build/aihc-target -o build/aihc
 
 test: build
 	cabal test all --test-show-details=direct

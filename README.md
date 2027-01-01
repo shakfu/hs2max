@@ -291,7 +291,7 @@ hs2max-lite is plain Haskell. [MicroHs](https://github.com/augustss/MicroHs) com
 
 | | hs2max | hs2max-lite |
 |-|-|-|
-| Compilers | GHC | MicroHs, GHC, the browser |
+| Compilers | GHC, [aihc](https://github.com/ai-haskell-compiler/aihc) | MicroHs, GHC, aihc, the browser |
 | Dependencies | aeson, text, containers, mtl | base |
 | Extensions | `DataKinds`, `MonoLocalBinds`, `OverloadedStrings` | `OverloadedStrings` (GHC only) |
 | Box type | `Node s "metro" '[ '[ ], '[ ]] '[ 'Bang]` | `Node s` |
@@ -371,6 +371,7 @@ make serve-web  # open http://localhost:8000
 
 ```sh
 make test   # includes must-not-compile cases (test/fail), py2max agreement, lite-spec
+make build-aihc  # writes build/aihc/hs2max-demo and hs2max-probe with aihc -O2
 make test-mhs   # lite-spec under the vendored MicroHs
 make hs2max-lite  # writes build/dist/hs2max-lite
 make check-lite   # checks build/dist/hs2max-lite runs alone; reports size and timings
@@ -385,5 +386,7 @@ make probe-fixture  # copy the recording's tested frames to test/data/probe.wav
 make probe-vectors  # after make probe-fixture: rewrite test/data/probe-vectors.json from it
 make gen    # regenerate bindings after a py2max upgrade
 ```
+
+`make build-aihc` needs [aihc](https://github.com/ai-haskell-compiler/aihc#install) (an alternative haskell compiler, tested with 1.4.1), not GHC. aihc writes its dependency plan to `aihc.lock`. `make test` uses GHC and does not test these binaries. To run one outside make, put `py2max` on the PATH or set `HS2MAX_PY2MAX`.
 
 The Makefile looks for py2max at `~/projects/personal/py2max`. Override it with `make test PY2MAX=/path/to/py2max`. Without py2max, `cabal test` runs everything except the py2max bridge tests, which report as pending.
