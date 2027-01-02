@@ -86,6 +86,8 @@ svg .code{font-family:"JetBrains Mono",Menlo,monospace;font-size:10px;fill:#d7db
       <option value="taiko">Taiko drums (physical model)</option>
       <option value="synthpop">Synth-pop intro (bass, drums, pad, lead)</option>
       <option value="heavy">Heavy synth bass (dance track)</option>
+      <option value="turca">Mozart: Rondo alla Turca (harpsichord)</option>
+      <option value="space">Space sequencer (1970s electronic, with lights)</option>
       <option value="ritz">Puttin' on the Ritz (with sliders)</option>
       <option value="chase">80s TV car chase (acid bass, synth guitar)</option>
       <option value="acid">Acid bass (saw~ and lores~)</option>
@@ -1200,6 +1202,588 @@ patch = do
   players ~> speakers
   out 1 players ~> inl 1 speakers
 `,
+turca: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Data.Char (isDigit)
+import Hs2Max.Lite
+import Hs2Max.Lite.Json (Json(..))
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- Mozart's Rondo alla Turca, from the piano sonata K. 331, on a harpsichord
+-- with a string for every key. The notes follow the public domain edition of
+-- the Mutopia Project (mutopiaproject.org, piece 108), with all the repeats.
+-- The keys light up as they play. Click one to play it, and again to let go.
+
+-- A number is the length of the notes after it, in sixteenths; + joins a
+-- chord, - is a rest, and ~ is a grace note, played just before the next note.
+-- The right hand has a second line, for notes that sound below a longer one.
+right, below, left :: String
+right = form a b c d e c ++ octaves ++ end
+  where
+    a = " 1 b4 a4 g#4 a4 2 c5 - 1 d5 c5 b4 c5 2 e5 - 1 f5 e5 d#5 e5 b5 a5 g#5 a5 b5 a5 g#5 a5 4 c6 2 a5 c6"
+      ++ times 2 " ~g5 ~a5 b5 f#5+a5 e5+g5 f#5+a5" ++ " ~g5 ~a5 b5 f#5+a5 e5+g5 d#5+f#5 4 e5"
+    b = " 2 c5+e5 d5+f5 e5+g5 e5+g5 1 a5 g5 f5 e5 4 d5 2 c5+e5 d5+f5 e5+g5 e5+g5 1 a5 g5 f5 e5 4 b4+d5"
+      ++ " 2 a4+c5 b4+d5 c5+e5 c5+e5 1 f5 e5 d5 c5 4 b4 2 a4+c5 b4+d5 c5+e5 c5+e5 1 f5 e5 d5 c5 4 g#4+b4"
+      ++ " 1 b4 a4 g#4 a4 2 c5 - 1 d5 c5 b4 c5 2 e5 - 1 f5 e5 d#5 e5 b5 a5 g#5 a5 b5 a5 g#5 a5 2 c6 - a5 b5"
+      ++ " c6 b5 a5 g#5 a5 e5 f5 d5 4 c5 1 b4 ~c5 b4 ~c5 b4 a4 ~b4 4 a4"
+    c = " 2 a4+a5 b4+b5 4 c#5+c#6 2 a4+a5 b4+b5 c#5+c#6 b4+b5 a4+a5 g#4+g#5 f#4+f#5 g#4+g#5 a4+a5 b4+b5 g#4+g#5 e4+e5"
+      ++ " a4+a5 b4+b5 4 c#5+c#6 2 a4+a5 b4+b5 c#5+c#6 b4+b5 a4+a5 g#4+g#5 f#4+f#5 b4+b5 g#4+g#5 e4+e5 4 a4+a5"
+    d = " 1 c#6 d6 c#6 b5 a5 b5 a5 g#5 f#5 a5 g#5 f#5 f5 f#5 g#5 f5 c#5 d#5 f5 c#5 f#5 f5 f#5 g#5 a5 g#5 a5 b5 c#6 c6 c#6 c6"
+      ++ " c#6 d6 c#6 b5 a5 b5 a5 g#5 f#5 a5 g#5 f#5 e5 f#5 g#5 e5 c#5 d#5 e5 c#5 d#5 e5 f#5 d#5 c5 c#5 d#5 c5 4 c#5"
+    e = " 1 e5 d5 c#5 b4 a4 b4 c#5 d5 e5 f#5 g#5 a5 a5 g#5 f#5 e5 e5 d5 c#5 b4 a4 b4 c#5 d5 e5 f#5 g#5 a5 2 bb5 b5"
+      ++ " 1 e5 d5 c#5 b4 a4 b4 c#5 d5 e5 f#5 g#5 a5 a5 g#5 f#5 e5 e5 d5 c#5 b4 c#5 e5 a4 c#5 b4 d5 g#4 b4 4 a4"
+      ++ " 1 c#6 d6 c#6 b5 a5 b5 a5 g#5 f#5 a5 g#5 f#5 f5 f#5 g#5 f5 c#5 d#5 f5 c#5 f#5 f5 f#5 g#5 a5 g#5 a5 b5 c#6 c6 c#6 c6"
+      ++ " c#6 c6 c#6 bb5 d6 c#6 d6 c#6 d6 c#6 d6 c#6 d6 c#6 b5 a5 g#5 a5 b5 g#5 a5 b5 c#6 f#5 f5 f#5 g#5 f5 4 f#5"
+    octaves = o ++ " 4 a4+a5" ++ o
+    o = o1 ++ " 1 g#4 g#5 a4 a5 b4 b5 g#4 g#5 e4 e5" ++ o1 ++ " 1 b4 b5 g#4 g#5 e4 e5"
+    o1 = " 1 a4 a5 b4 b5 c#5 c#6 2 - 1 a4 a5 b4 b5 c#5 c#6 b4 b5 a4 a5 g#4 g#5 f#4 f#5"
+    end = " 4 a4+a5 3 c#6 1 c#6" ++ tune ++ times 4 " ~d6 2 e5+a5+c#6" ++ " 6 b5 2 e6" ++ tune ++ " ~d6 8 e5+a5+c#6" ++ times 4 " ~c#6 2 e5+g#5+b5"
+      ++ " 4 a5 ~e5 ~a5 3 c#6 1 c#6 ~e5 ~a5 8 c#6 ~e5 ~a5 c#6" ++ turn ++ " 8 d6" ++ times 4 " ~d6 2 c#6" ++ " 6 b5 2 e6"
+      ++ tune ++ " ~d6 8 e5+a5+c#6" ++ times 4 " ~c#6 2 e5+g#5+b5"
+      ++ " 6 a4+c#5+e5+a5 2 c#5+c#6 6 a4+a5 2 e5+e6 6 a4+a5 2 c#5+c#6 a4+a5 c#5+c#6 a4+a5 e5+e6 4 a4+a5 a4+c#5+e5+a5 a4+c#5+e5+a5 20 -"
+    tune = " 8 c#6 c#6" ++ turn ++ " 8 f#5+a5+d6"
+    turn = " 1 d6 c#6 b5 c#6 d6 c#6 b5 c#6"
+below = form rest (" 12 - 2 b4 g4 28 - 2 g#4 e4 16 -" ++ rest) rest rest (rest ++ rest) rest ++ rest ++ " 60 -"
+  ++ " 4 - c#5" ++ strum ++ " 28 - 8 e5+g#5" ++ strum ++ " 92 -" ++ strum ++ " 100 -"
+  where
+    rest = " 64 -"
+    strum = " 4 c#5+e5+a5 - c#5+e5+a5"
+left = form a b c d e c ++ c ++ c' ++ end
+  where
+    a = " 4 - 2" ++ times 2 " a3 c4+e4 c4+e4 c4+e4" ++ " a3 c4+e4 a3 c4+e4 a3 c4+e4 c4+e4 c4+e4"
+      ++ times 2 " e3 b3+e4 b3+e4 b3+e4" ++ " e3 b3+e4 b2 b3 4 e3"
+    b = times 2 " 4 - 2 c3 c4 e3 e4 4 g3" ++ times 2 " 4 - 2 a2 a3 c3 c4 4 e3"
+      ++ " 4 - 2" ++ times 2 " a3 c4+e4 c4+e4 c4+e4" ++ " a3 c4+e4 a3 c4+e4 f3 a3+d#4 a3+d#4 a3+d#4"
+      ++ " e3 a3+e4 d3 f3+b3 c3 e3+a3 d3 f3+b3 e3+a3 e3+a3 e3+g#3 e3+g#3 4 a2+a3"
+    c = c' ++ " 4 a2"
+    c' = " 4 -" ++ bar rollA ++ bar rollA ++ rollD ++ " ~d#2 ~f#2 ~a2 2 d#3 d#3" ++ bar rollE ++ bar rollA ++ bar rollA ++ rollD ++ rollE
+    d = " 4 - 2 f#3 a3+c#4 a3+c#4 a3+c#4 g#3 b3+c#4 b3+c#4 b3+c#4 f#3 a3+c#4 a3+c#4 a3+c#4 f3 g#3+c#4 g#3+c#4 g#3+c#4"
+      ++ " f#3 a3+c#4 a3+c#4 a3+c#4 g#3 c#4+e4 c#4+e4 c#4+e4 g#3 d#4+f#4 d#4+f#4 d#4+f#4 4 c#4+e4"
+    e = " 4 - 2 a3 c#4+e4 c#4+e4 c#4+e4 b3 d4+e4 g#3 d4+e4 a3 c#4+e4 c#4+e4 c#4+e4 e3 g#3+d4 g#3+d4 g#3+d4"
+      ++ " a3 c#4+e4 c#4+e4 c#4+e4 b3 d4+e4 g#3 d4+e4 a3 f#3 d3 e3 a2 a3"
+      ++ " 4 - 2 f#3 a3+c#4 a3+c#4 a3+c#4 g#3 b3+c#4 b3+c#4 b3+c#4 f#3 a3+c#4 a3+c#4 a3+c#4 c#3 g#3+c#4 g3+c#4 f#3+c#4"
+      ++ " b2 f#3+b3 f#3+b3 f#3+b3 b2 g#3+b3 g#3+b3 g#3+b3 c#3 f#3+a3 c#3 g#3+b3 4 f#3+a3"
+    end = bar rollA ++ drums ++ drums ++ " 1" ++ times 8 " a3 e4 c#4 e4" ++ times 2 " a3 f#4 d4 f#4" ++ times 2 " a3 e4 c#4 e4" ++ times 2 " e3 e4 g#3 e4"
+      ++ drums ++ times 3 (bar rollA) ++ rollA ++ rollA ++ " 4 a2 a2+c#3+e3+a3 a2+c#3+e3+a3 20 -"
+    drums = times 3 (bar rollA) ++ bar rollD ++ bar rollA ++ bar rollE
+    -- the Turkish drums: three grace notes, then the beat
+    rollA = " ~a2 ~c#3 ~e3 2 a3 a3"
+    rollD = " ~d2 ~f#2 ~a2 2 d3 d3"
+    rollE = " ~e2 ~g#2 ~b2 2 e3 e3"
+    bar roll = roll ++ drop (length roll - 6) roll
+
+times :: Int -> String -> String
+times n = concat . replicate n
+
+-- The order of the parts, up to the octaves at the end.
+form :: String -> String -> String -> String -> String -> String -> String
+form a b c d e c' = concatMap (times 2) [a, b, c, d, e, c', a, b]
+
+-- The four-foot stop, a second string an octave higher for the loud parts:
+-- lengths in sixteenths, and 1 for on.
+fourFoot :: [Int]
+fourFoot = take steps (concat [replicate n on | (n, on) <- [(4 * 64 + 128, 0), (128, 1), (128, 0), (256, 0), (128, 1), (384, 0), (steps, 1)]])
+
+-- Names of keys: c4 is middle C, 60; # raises and b after the letter lowers.
+key :: String -> Int
+key (letter : rest) = 12 * (read [last rest] + 1) + base + length (filter (== '#') rest) - length (filter (== 'b') rest)
+  where base = maybe 0 id (lookup letter (zip "cdefgab" [0, 2, 4, 5, 7, 9, 11]))
+key _ = 0
+
+-- What starts in each sixteenth: its notes, and grace notes in its second half.
+-- A note is its key plus 100 times the ms to hold it.
+notes :: String -> [([Int], [Int])]
+notes = go 1 . words
+  where
+    go _ [] = []
+    go n (w : ws)
+      | isDigit (head w) = go (read w) ws
+      | n == 1 = (chord, graces) : go n rest
+      | otherwise = (chord, []) : replicate (n - 2) ([], []) ++ [([], graces)] ++ go n rest
+      where
+        (before, rest) = span ((== '~') . head) ws
+        chord = if w == "-" then [] else map (\\x -> key x + 100 * hold) (words (map (\\c -> if c == '+' then ' ' else c) w))
+        hold | n > 2 = 102 * n
+             | n == 2 = 150
+             | null before = 105
+             | otherwise = 55
+        graces = case map (key . tail) before of
+          [x] -> [0, x + 5500, 0]
+          [x, y] -> [0, x + 4500, y + 4500]
+          xs -> map (+ 44000) xs -- the drums ring until their keys are needed again
+
+rightNotes, leftNotes :: [([Int], [Int])]
+rightNotes = zipWith (\\(xs, _) (ys, graces) -> (xs ++ ys, graces)) (notes below) (notes right)
+leftNotes = notes left
+
+steps :: Int
+steps = length leftNotes
+
+keys :: [Int]
+keys = [key "d2" .. key "e6"]
+
+-- A step in, its number out.
+table :: [Int] -> Patch s (Node s)
+table numbers = do
+  list <- O.loadbang [] >- message (unwords (map show numbers))
+  look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length numbers)]
+  list ~> inl 1 look
+  pure look
+
+-- A hand: a step in, and lists of a key and 1 for down or 0 for up out. Four
+-- fingers play the chords, each a little later than the one before, and three
+-- play the grace notes.
+hand :: String -> [([Int], [Int])] -> Patch s (Node s)
+hand name played = subpatcher name [MInt] $ \\ins -> do
+  both <- pack [0, 0]
+  let finger late numbers = do
+        look <- table numbers
+        rests <- select [0] -- its last outlet has all but rests
+        wait <- trigger [TBang, TInt]
+        later <- O.delay [late]
+        number <- O.int []
+        fan <- trigger [TInt, TInt]
+        which <- O.modulo [100]
+        long <- O.div [100]
+        note <- O.makenote [1, 100]
+        mapM_ (~> look) ins
+        look ~> rests
+        out 1 rests ~> wait
+        out 1 wait ~> inl 1 number
+        out 0 wait ~> later
+        later ~> number
+        number ~> fan
+        out 1 fan ~> long
+        out 0 fan ~> which
+        long ~> inl 2 note
+        which ~> note
+        out 1 note ~> inl 1 both
+        out 0 note ~> both
+  zipWithM_ (\\k late -> finger late [(chord ++ repeat 0) !! k | (chord, _) <- played]) [0 .. 3] [0, 9, 18, 27]
+  zipWithM_ (\\k late -> finger late [(graces ++ repeat 0) !! k | (_, graces) <- played]) [0 .. 2] [30, 60, 90]
+  pure [out 0 both]
+
+-- A string, plucked by clicks. What a pluck starts goes round and round,
+-- through a filter that takes the highs first and an allpass filter that tunes
+-- it. ring is how much is left each time around.
+string :: Double -> Sig -> Sig -> Sig
+string n click ring = S.feedbackN whole (\\y -> pluck + ring * tuned (pole (1 - soft) y))
+  where
+    tuned u = feedback (\\z -> (u - z) * number a + S.delay 1 u)
+    period = 48000 / hertz n
+    soft = min 0.3 (7.5 / hertz n)
+    rest = period - soft / (1 - soft) -- the filter is late by this much too
+    whole = floor (rest - 0.5) :: Int
+    part = rest - fromIntegral whole
+    a = (1 - part) / (1 + part)
+    -- The quill pulls the string at a tenth of its length in the bass, nearer
+    -- to the middle in the treble; the wave comes back from the end upside down.
+    wave = click - S.delay (round (period * (0.1 + 0.2 * (n - 40) / 44))) click
+    c = 1 - exp (-6.47 / period)
+    pole k x = feedback (\\y -> y + (x - y) * number k)
+    pluck = pole c (pole c wave) * number (0.5 / c) + pole 0.36 wave * number (0.075 * sqrt period)
+
+number :: Double -> Sig
+number = realToFrac
+
+hertz :: Double -> Double
+hertz n = 440 * 2 ** ((n - 69) / 12)
+
+-- The string of a key. In: 1 when that key is down, 1 when the key an octave
+-- lower is, and the four-foot stop, which lets that key play this string too.
+-- Out: left, right, and the knock of the wood.
+strung :: Int -> [Sig] -> [Sig]
+strung k [own, lower, four] = [sound * number (level * (0.75 - pan)), sound * number (level * (0.25 + pan)), S.max moved (0 - moved)]
+  where
+    n = fromIntegral k
+    other = lower * four
+    moved = own - S.delay 1 own
+    -- the quill brushes the string again on its way back
+    click = quill moved + quill (other - S.delay 1 other) * 0.5
+    quill x = S.switch (S.gt x 0) 1 (x * (-0.04))
+    sound = string n click (S.switch (own + other) (left' (if n > 60 then 4.7 * 2 ** ((60 - n) / 14.6) else 6)) (left' 0.12))
+    left' seconds = number (10 ** (-3 / (hertz n * seconds))) -- a felt stops the string when the key is up
+    pan = 0.5 * (n - 38) / 62
+    level = exp (-0.019 * (n - 60)) -- as loud in the bass as in the treble
+strung _ _ = []
+
+instrument :: Patch s (Node s)
+instrument = subpatcher "strings" (map (const MInt) keys ++ [MInt]) $ \\ins -> do
+  sums <- mapM (const (O.times_ [0.9])) [0 .. 2 :: Int]
+  let inlets = zip keys ins
+  mapM_ (\\k -> do
+    sound <- gen 3 (strung k)
+    mapM_ (\\(i, k') -> maybe (pure ()) (~> inl i sound) (lookup k' inlets)) [(0, k), (1, k - 12)]
+    last ins ~> inl 2 sound
+    zipWithM_ (\\i total -> out i sound ~> total) [0 ..] sums) [head keys .. last keys + 12]
+  pure (map (out 0) sums)
+
+-- The wooden case: a few early echoes, two filters that spread them, and the
+-- knocks of the keys.
+soundboard :: [Sig] -> [Sig]
+soundboard [left', right', knocks] = [wood left' 0, wood right' 7]
+  where
+    wood x d = blur 0.6 (211 + d) (blur 0.6 (89 + d) (echoes + knock))
+      where echoes = x + sum [S.delay (t + d) x * number g | (t, g) <- [(61, 0.5), (113, -0.45), (197, 0.4), (283, -0.35), (421, 0.3), (557, 0.25)]]
+    knock = S.biquad 0.0013 0 (-0.0013) (-1.9835) 0.985 (S.noise "wood" * feedback (\\y -> S.max knocks (y * 0.9985)))
+soundboard _ = []
+
+-- An allpass filter: it spreads a sound in time and leaves its tone alone.
+blur :: Double -> Int -> Sig -> Sig
+blur g d u = S.delay d v - v * number g
+  where v = S.feedbackN d (\\y -> u + y * number g)
+
+-- A small hall: echoes that repeat for a second, blurred.
+room :: [Sig] -> [Sig]
+room [left', right'] = [S.tanh (left' + hall 0 left' right'), S.tanh (right' + hall 37 right' left')]
+  where
+    hall shift near far = blur 0.6 211 (blur 0.6 487 (sum [echo (d + shift) | d <- [1399, 1601, 1867, 2053, 2251, 2399]])) * 0.05
+      where
+        x = S.delay 500 (near * 0.7 + far * 0.3)
+        echo d = S.delay d (S.feedbackN d (\\y -> x + soft y * number (10 ** (-3 * fromIntegral d / (48000 * 1.3)))))
+    soft u = feedback (\\y -> y + (u - y) * 0.45)
+room _ = []
+
+effect :: String -> Int -> ([Sig] -> [Sig]) -> Patch s (Node s)
+effect name size code = subpatcher name (replicate size Signal) $ \\ins -> do
+  sound <- gen size code
+  zipWithM_ (\\k x -> x ~> inl k sound) [0 ..] ins
+  pure [out 0 sound, out 1 sound]
+
+-- A step in, and 1 or 0 out when the stop changes.
+stops :: Patch s (Node s)
+stops = subpatcher "four-foot stop" [MInt] $ \\ins -> do
+  look <- table fourFoot
+  changed <- O.change [-1]
+  mapM_ (~> look) ins
+  look ~> changed
+  pure [out 0 changed]
+
+-- Both sides of one box into another.
+stereo :: Node s -> Node s -> Patch s ()
+stereo from to = do
+  from ~> to
+  out 1 from ~> inl 1 to
+
+patch :: Patch s ()
+patch = do
+  start <- O.toggle []
+  clock <- O.metro [120] -- a sixteenth, in ms
+  count <- O.counter [fromIntegral (steps - 1)]
+  -- a slider that lies down shows how far the piece has come
+  step <- ui "slider" (1016, 20) [[Signal, MList]] [MAny] [""] [("size", fromIntegral steps)]
+  hands <- sequence [hand "left hand" leftNotes, hand "right hand" rightNotes]
+  puller <- stops
+  pressed <- route (map fromIntegral keys)
+  manual <- mapM pianoKey keys
+  four <- ui "toggle" (40, 40) [[Signal, MList]] [MInt] ["int"] []
+  sound <- instrument
+  wood <- effect "soundboard" 3 soundboard
+  hall <- effect "room" 2 room
+  speakers <- O.ezdac_ []
+  start ~> clock
+  clock ~> count
+  count ~> step
+  mapM_ (step ~>) (puller : hands)
+  mapM_ (~> pressed) hands
+  zipWithM_ (\\n k -> out n pressed ~> k) [0 ..] manual
+  zipWithM_ (\\n k -> k ~> inl n sound) [0 ..] (manual ++ [four])
+  puller ~> four
+  stereo sound wood
+  out 2 sound ~> inl 2 wood
+  stereo wood hall
+  stereo hall speakers
+  where
+    -- a toggle for each key, long and white or short and black
+    pianoKey k = ui "toggle" (16, if black then 56 else 90) [[Signal, MList]] [MInt] ["int"] [("bgcolor", JArr (if black then [0.08, 0.08, 0.09, 1] else [0.9, 0.89, 0.85, 1]))]
+      where black = elem (mod k 12) [1, 3, 6, 8, 10]
+`,
+space: `module Patch where
+
+import Control.Monad (zipWithM_)
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Objects as O
+import qualified Hs2Max.Lite.Signal as S
+
+-- An original piece in the style of the electronic music of the 1970s, such as
+-- Tangerine Dream and Jean-Michel Jarre: two sequencers that weave, strings
+-- through a phaser, wind, and echoes. Each light plays the instrument below it.
+
+-- A part has one number per sixteenth; 0 is a rest, -1 stops a note. 56 bars:
+-- 1 first sequencer, 9 strings, 17 second sequencer, 25 lead and drums,
+-- 41 break, 49 everything.
+steps :: Int
+steps = 16 * 56
+
+-- Bars from, up to and including.
+bars :: Int -> Int -> [Int] -> [Int]
+bars from to part = replicate (16 * (from - 1)) 0 ++ take (16 * (to - from + 1)) (cycle part)
+
+-- Parts laid on top of each other; the later one wins.
+layers :: [[Int]] -> [Int]
+layers = foldr (\\part rest -> take steps (zipWith over (part ++ repeat 0) (rest ++ repeat 0))) []
+  where over a b = if b /= 0 then b else a
+
+hits :: String -> [Int]
+hits = map (\\c -> if c == '.' then 0 else fromEnum c - fromEnum '0')
+
+-- A chord for each bar: a bass note, its third, and three notes for the strings.
+chords :: [(Int, Int, [Int])]
+chords = concatMap (replicate 2) (replicate 4 em ++ verse ++ verse ++ verse ++ [g, d, am, c] ++ replicate 4 em ++ verse)
+  where
+    verse = [em, c, am, bm]
+    em = (40, 3, [59, 64, 67])
+    c = (36, 4, [60, 64, 67])
+    am = (33, 3, [60, 64, 69])
+    bm = (35, 3, [59, 62, 66])
+    g = (43, 4, [59, 62, 67])
+    d = (38, 4, [57, 62, 66])
+
+-- The first sequencer has 16 steps. The second has 12, so it starts at another
+-- place in each bar, and the two meet again after three. Adding 100 accents a
+-- note of the first.
+first, second, lead, sweep, breeze :: [Int]
+first = concat [[root + up third + accent | (up, accent) <- zip riff accents] | (root, third, _) <- chords]
+  where
+    riff = [o, o, n 12, o, n 7, o, n 12, t, o, o, n 7, o, n 12, n 7, t, n 12]
+    accents = map (* 100) (hits "1..1..1...1..1..")
+    o = n 0
+    n k _ = k
+    t third = third + 12
+second = layers [bars 17 56 (drop (16 * 16) notes)]
+  where
+    notes = [if k < 0 then 0 else tones !! k + 12 | ((_, _, tones), k) <- zip (concatMap (replicate 16) chords) (cycle riff)]
+    riff = [0, -1, 1, 2, -1, 1, 0, 2, -1, 2, 1, -1]
+
+-- One note of each chord.
+string :: Int -> [Int]
+string k = layers [[-1], bars 9 56 (drop (16 * 8) (concat [tones !! k : replicate 15 0 | (_, _, tones) <- chords]))]
+
+-- Notes and lengths.
+lead = layers [bars 25 40 (melody (verse ++ bridge)), bars 49 56 (melody (take 9 verse ++ [(71, 12), (74, 4), (76, 12), (-1, 4)]))]
+  where
+    melody = concatMap (\\(note, n) -> note : replicate (n - 1) 0)
+    verse =
+      [ (76, 20), (78, 4), (79, 8)
+      , (79, 12), (76, 4), (72, 16)
+      , (76, 12), (74, 4), (69, 16)
+      , (71, 16), (74, 8), (78, 8) ]
+    bridge =
+      [ (79, 12), (83, 12), (81, 8)
+      , (78, 20), (81, 4), (78, 4), (74, 4)
+      , (76, 12), (81, 12), (79, 8)
+      , (79, 16), (76, 12), (-1, 4) ]
+
+-- How far the filters open, and how hard the wind blows, over the piece: bars,
+-- and the values from and to.
+sweep = curve [(8, 12, 45), (8, 45, 60), (8, 35, 65), (8, 60, 70), (8, 70, 85), (6, 40, 99), (2, 99, 50), (8, 70, 90)]
+breeze = curve [(4, 70, 45), (4, 45, 10), (8, 10, 10), (7, 5, 5), (1, 20, 60), (15, 5, 5), (1, 20, 60), (7, 60, 30), (1, 30, 80), (6, 5, 5), (2, 20, 70)]
+
+curve :: [(Int, Int, Int)] -> [Int]
+curve parts = concat [[from + div ((to - from) * k) (16 * n) | k <- [0 .. 16 * n - 1]] | (n, from, to) <- parts]
+
+-- Jumps to the click's height, then falls to 1/e of it in ms milliseconds.
+decay :: Double -> Sig -> Sig
+decay ms click = feedback (\\y -> S.max click (y * realToFrac (exp (-1 / (48 * ms)))))
+
+-- The last number that was not a rest.
+latest :: Sig -> Sig
+latest note = feedback (\\y -> S.switch (S.eq note 0) y note)
+
+saw :: Sig -> Sig
+saw f = S.phasor f * 2 - 1
+
+-- Four one-pole lowpasses in a loop. c sets the cutoff, r the resonance.
+ladder :: Sig -> Sig -> Sig -> Sig
+ladder c r x = feedback (\\y -> pole (pole (pole (pole (S.tanh (x - y * r))))))
+  where { pole u = feedback (\\y -> y + (u - y) * c'); c' = S.clip 0.005 0.4 c }
+
+-- An instrument: a click and a number from its part in, and for the sequencers
+-- how far the filter is open; left and right out.
+bass, pluck, strings, glide, kick, hat, snare, wind :: [Sig] -> [Sig]
+bass [click, note, open] = [sound, sound]
+  where
+    code = latest note
+    accent = S.gt code 100
+    f = S.mtof (code - accent * 100)
+    -- one saw is louder: equal ones would cancel the low note now and then
+    osc = saw f + saw (f * 1.004) * 0.4 + S.switch (S.lt (S.phasor (f * 0.5)) 0.5) 0.25 (-0.25)
+    sound = ladder ((decay 70 click * (accent * 0.1 + 0.05) + 0.012) * open) 2 osc * S.slide 60 1 (decay 190 click) * (accent * 0.26 + 0.64)
+bass _ = []
+pluck [click, note, open] = [sound * (0.5 + pan), sound * (0.5 - pan)]
+  where
+    f = S.mtof (latest note)
+    pan = S.cycle 0.09 * 0.35
+    osc = S.switch (S.lt (S.phasor f) 0.25) 1 (-0.33) + saw (f * 1.005) * 0.4
+    sound = ladder ((decay 50 click * 0.14 + 0.02) * open) 2 osc * S.slide 60 1 (decay 130 click) * 0.8
+pluck _ = []
+strings [_, note] = [side 0.9965 1.002, side 1.0035 0.998]
+  where
+    now = latest note
+    f = S.mtof (S.max 20 now)
+    side a b = thin (ladder 0.25 0 ((saw f + saw (f * a) + saw (f * 2 * b) * 0.5) * 0.4)) * S.slide 20000 30000 (S.gt now 0) * 0.16
+    thin x = x - feedback (\\y -> y + (x - y) * 0.03) -- string machines have no lows
+strings _ = []
+glide [click, note] = [sound, sound]
+  where
+    now = latest note
+    playing = S.gt now 0
+    pitch = feedback (\\y -> S.switch playing now y)
+    vibrato = S.cycle 5.2 * (1 - decay 500 click) * 0.18
+    f = S.mtof (S.slide 2600 2600 pitch + vibrato)
+    sound = ladder 0.1 0.6 (saw f * 0.7 + S.cycle f * 0.8) * S.slide 1800 9000 playing * 0.24
+glide _ = []
+kick [click, _] = [thump, thump]
+  where thump = S.cycle (46 + decay 20 click * 90) * S.slide 40 1 (decay 110 click) * 0.5
+kick _ = []
+hat [click, loud] = [hiss * 0.6, hiss]
+  where { hiss = (n - S.delay 1 n) * decay 22 (click * loud) * 0.022; n = S.noise "hat" }
+hat _ = []
+snare [click, _] = [brush, brush * 0.7]
+  where { brush = (n - feedback (\\y -> y + (n - y) * 0.2)) * decay 45 click * 0.26; n = S.noise "snare" }
+snare _ = []
+wind [force] = [side "left" 0.061 0.17, side "right" 0.083 0.13]
+  where
+    gust = S.slide 30000 30000 (force * 0.01)
+    side name slow fast = ladder (0.02 + gust * (0.08 + S.cycle slow * 0.035 + S.cycle fast * 0.015)) 2.6 (S.noise name) * gust * 2.5
+wind _ = []
+
+-- A phaser: what goes through four allpass filters that move up and down is
+-- added to what does not, and some frequencies vanish.
+phaser :: [Sig] -> [Sig]
+phaser [left, right] = [side 0.11 left, side 0.083 right]
+  where
+    side speed x = x + moved * 0.8
+      where
+        moved = feedback (\\y -> foldr ($) (x + y * 0.45) (replicate 4 allpass))
+        u = S.cycle speed * 0.5 + 0.5
+        a = u * u * 0.25 - 0.96
+        allpass v = feedback (\\y -> v * a + S.delay 1 v - y * a)
+phaser _ = []
+
+-- How far the filter is open, made smooth.
+opening :: [Sig] -> [Sig]
+opening [curve'] = [open * open * 8 + 0.2]
+  where open = feedback (\\y -> y + (curve' - y) * 0.0004) * 0.01
+opening _ = []
+
+-- A step in, its number out.
+table :: [Int] -> Patch s (Node s)
+table numbers = do
+  list <- O.loadbang [] >- message (unwords (map show numbers))
+  look <- O.zl_lookup ["@zlmaxsize", fromIntegral (length numbers)]
+  list ~> inl 1 look
+  pure look
+
+-- A step in; a bang for each note and the number out.
+part :: String -> [Int] -> Patch s (Node s)
+part name numbers = subpatcher (name ++ " part") [MInt] $ \\ins -> do
+  look <- table numbers
+  fan <- trigger [TInt, TInt] -- right to left: the number, then the bang
+  notes <- select [0, -1] -- its last outlet has all but rests and stops
+  bang <- trigger [TBang]
+  mapM_ (~> look) ins
+  look ~> fan
+  out 0 fan ~> notes
+  out 2 notes ~> bang
+  pure [out 0 bang, out 1 fan]
+
+-- A bang, a number, and maybe the filter's signal in; left and right out.
+instrument :: String -> Int -> ([Sig] -> [Sig]) -> Patch s (Node s)
+instrument name size code = subpatcher name (take size [Bang, MInt, Signal]) $ \\ins -> do
+  click <- O.click_ []
+  sound <- gen size code
+  head ins ~> click
+  zipWithM_ (\\k x -> x ~> inl k sound) [0 ..] (out 0 click : tail ins)
+  pure [out 0 sound, out 1 sound]
+
+-- Something that follows a curve: a step in, signals out.
+follower :: String -> [Int] -> Int -> ([Sig] -> [Sig]) -> Patch s (Node s)
+follower name numbers outs code = subpatcher name [MInt] $ \\ins -> do
+  look <- table numbers
+  sound <- gen 1 code
+  mapM_ (~> look) ins
+  look ~> sound
+  pure [out k sound | k <- [0 .. outs - 1]]
+
+-- Left and right in, left and right out.
+effect :: String -> ([Sig] -> [Sig]) -> Patch s (Node s)
+effect name code = subpatcher name [Signal, Signal] $ \\ins -> do
+  sound <- gen 2 code
+  zipWithM_ (\\k x -> x ~> inl k sound) [0 ..] ins
+  pure [out 0 sound, out 1 sound]
+
+-- Hs2Max.Lite.Objects has no tapout~, so this names its inlet and outlet.
+tapout :: Atom -> Patch s (Node s)
+tapout ms = obj "tapout~" [[]] [Signal] ["signal"] [ms]
+
+-- An echo that goes from side to side, three sixteenths each time.
+echo :: Patch s (Node s)
+echo = subpatcher "echo" [Signal, Signal] $ \\ins -> do
+  there <- O.tapin_ [1000]
+  back <- O.tapin_ [1000]
+  l <- tapout 387
+  r <- tapout 387
+  again <- O.times_ [0.55]
+  outs <- mapM (const (O.times_ [0.5])) [0, 1 :: Int]
+  mapM_ (~> there) ins
+  there ~> l
+  l ~> back
+  back ~> r
+  r ~> again
+  again ~> there
+  zipWithM_ (~>) [l, r] outs
+  pure (map (out 0) outs)
+
+-- Both sides of one box into another.
+stereo :: Node s -> Node s -> Patch s ()
+stereo from to = do
+  from ~> to
+  out 1 from ~> inl 1 to
+
+patch :: Patch s ()
+patch = do
+  start <- O.toggle []
+  clock <- O.metro [129] -- a sixteenth, in ms
+  count <- O.counter [fromIntegral (steps - 1)]
+  -- a slider that lies down shows how far the piece has come
+  step <- ui "slider" (1040, 20) [[Signal, MList]] [MAny] [""] [("size", fromIntegral steps)]
+  filter' <- follower "filter" sweep 1 opening
+  echoes <- echo
+  phased <- effect "phaser" phaser
+  mixer <- effect "mixer" (map (\\x -> S.tanh (x * 0.9)))
+  speakers <- O.ezdac_ []
+  let player name numbers size code = do
+        score <- part name numbers
+        light <- O.button []
+        sound <- instrument name size code
+        step ~> score
+        score ~> light
+        light ~> sound
+        out 1 score ~> inl 1 sound
+        pure sound
+  low <- player "bass" first 3 bass
+  high <- player "pluck" second 3 pluck
+  tune <- player "lead" lead 2 glide
+  choir <- mapM (\\(name, k) -> player name (string k) 2 strings) [("strings 1", 0), ("strings 2", 1), ("strings 3", 2)]
+  drums <- sequence
+    [ player "kick" (layers [bars 25 40 (hits "1...1...1...1..."), bars 49 56 (hits "1...1...1...1.1.")]) 2 kick
+    , player "snare" (layers [bars 33 40 (hits "....1.......1..."), bars 49 56 (hits "....1.......1..1")]) 2 snare
+    , player "hat" (layers [bars 21 40 (hits "2131213121312133"), bars 47 56 (hits "2131213121312133")]) 2 hat ]
+  air <- follower "wind" breeze 2 wind
+  start ~> clock
+  clock ~> count
+  count ~> step
+  step ~> filter'
+  step ~> air
+  mapM_ (filter' ~>) [inl 2 low, inl 2 high]
+  mapM_ (\\x -> stereo x phased) choir
+  mapM_ (\\x -> stereo x echoes) [high, tune]
+  mapM_ (\\x -> stereo x mixer) ([low, high, tune, phased, echoes, air] ++ drums)
+  stereo mixer speakers
+`,
 chase: `module Patch where
 
 import Control.Monad (zipWithM_)
@@ -1934,11 +2518,18 @@ function arrange(p) {
   boxes.forEach((b, i) => { if (isOut(b)) memo[i] = last; });
   const rows = [];
   boxes.forEach((b, i) => (rows[memo[i]] = rows[memo[i]] || []).push(i));
+  // A row is packed from the left, or each box goes under the one that feeds it if that makes no row the widest. Narrow boxes, such as the keys of a keyboard, stand close.
+  const place = (row, under) => {
+    let x = 24;
+    for (const i of row) { const r = boxes[i].patching_rect, up = under ? preds[i].filter(j => memo[j] === memo[i] - 1).map(j => boxes[j].patching_rect[0]) : []; r[0] = Math.max(x, ...(up.length ? [Math.min(...up)] : [])); x = r[0] + r[2] + (r[2] < 24 ? 4 : 28); }
+    return x;
+  };
+  const full = rows.filter(Boolean), widest = Math.max(0, ...full.map(row => place(row, false)));
   let y = 24;
-  for (const row of rows.filter(Boolean)) {
-    let x = 24, h = 0;
-    for (const i of row) { const r = boxes[i].patching_rect; r[0] = x; r[1] = y; x += r[2] + 28; h = Math.max(h, r[3]); }
-    y += h + 40;
+  for (const row of full) {
+    if (place(row, true) > widest) place(row, false);
+    for (const i of row) boxes[i].patching_rect[1] = y;
+    y += Math.max(...row.map(i => boxes[i].patching_rect[3])) + 40;
   }
   for (const b of boxes) if (b.patcher) b.patcher = arrange(b.patcher);
   return { ...p, boxes: boxes.map(box => ({ box })) };
@@ -1986,11 +2577,12 @@ function render() {
 // One box. state is null at rest; while playing it is what the player reported: v, text, lit.
 function boxInner(b, label, state) {
   const [x, y, w, h] = b.patching_rect, mc = b.maxclass, on = state && state.v, sig = '#c8dc4b';
-  const fill = state && state.lit ? '#7c8636' : mc === 'message' ? '#4b5057' : mc === 'newobj' || mc === 'gen.codebox~' ? '#1d2023' : '#2f343a';
+  const back = Array.isArray(b.bgcolor) && b.bgcolor.length > 2 && `rgb(${b.bgcolor.slice(0, 3).map(v => Math.round(255 * v) || 0)})`;
+  const fill = state && state.lit ? '#7c8636' : mc === 'toggle' && back ? (on ? sig : back) : mc === 'message' ? '#4b5057' : mc === 'newobj' || mc === 'gen.codebox~' ? '#1d2023' : '#2f343a';
   let s = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${mc === 'message' ? 5 : 2}" fill="${fill}" stroke="${b.patcher || (mc === 'ezdac~' && state && on !== 0) ? sig : '#5b6067'}"/>`;
   const text = t => `<text x="${x + 5}" y="${y + Math.min(h, 22) / 2 + 4}">${esc(t)}</text>`;
   if (mc === 'gen.codebox~') s += (b.code || '').split(/\r?\n/).slice(0, Math.floor((h - 8) / 12)).map((t, j) => `<text class="code" x="${x + 6}" y="${y + 14 + j * 12}">${esc(t)}</text>`).join('');
-  else if (mc === 'toggle') s += `<path d="M${x + 5} ${y + 5}L${x + w - 5} ${y + h - 5}M${x + w - 5} ${y + 5}L${x + 5} ${y + h - 5}" stroke="${on ? sig : '#6b7077'}" stroke-width="${on ? 2.5 : 1.5}"/>`;
+  else if (mc === 'toggle') s += `<path d="M${x + 5} ${y + 5}L${x + w - 5} ${y + h - 5}M${x + w - 5} ${y + 5}L${x + 5} ${y + h - 5}" stroke="${on ? (back ? '#1d2023' : sig) : '#6b7077'}" stroke-width="${on ? 2.5 : back ? 0.5 : 1.5}"/>`;
   else if (mc === 'button') s += `<circle cx="${x + w / 2}" cy="${y + h / 2}" r="${Math.min(w, h) / 2 - 4}" fill="${state && state.lit ? sig : 'none'}" stroke="#8d9298" stroke-width="1.5"/>`;
   else if (state && (mc === 'number' || mc === 'flonum')) s += `<path d="M${x + 3} ${y + 5}l5 ${h / 2 - 5}l-5 ${h / 2 - 5}z" fill="#8d9298"/><text x="${x + 12}" y="${y + h / 2 + 4}">${esc(+(on || 0).toFixed(3))}</text>`;
   else if (state && mc === 'dial') s += text(on || 0);

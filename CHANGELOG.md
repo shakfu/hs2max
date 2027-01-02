@@ -10,11 +10,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 - `make test-aihc` runs `spec` and `lite-spec` built by aihc, and checks that aihc rejects each `test/fail` case and accepts it with the fault corrected. It builds in `build/aihc-test`, because `aihc test` adds the test dependencies to `aihc.lock`.
 
+- A playground example with a harpsichord: the whole of Mozart's Rondo alla Turca (K. 331), with its repeats, from the public domain edition of the [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=108). Each key has a modelled string with a quill and a damper. The keys light up as they play, and a click plays one.
+
+- A playground example in the style of the electronic music of the 1970s: two sequencers that weave, strings through a phaser, wind, a gliding lead and an echo. A light flashes for each note of each instrument, and a bar shows how far the piece has come. The piece is original.
+
 - A playground example for an ensemble of Japanese drums. The drums are physical models: a mallet sets the modes of a round skin ringing. The score is text, with a line per drum, and sliders set the speed, the size of the drums, the force of the strokes and the hall. The piece is original.
 
 - A playground example with a church organ: the opening of Bach's Toccata and Fugue in D minor (BWV 565), the start of its fugue and its last chords. Six toggles pull the stops, and sliders set the size of the church and the speed.
 
 - A playground example in the style of 1980s TV chase music: the filter of the acid bass example, with sliders for its cutoff and resonance, gated drums, tom fills, and a lead synthesizer with bends and vibrato. The tune is original.
+
+### Changed
+
+- Arrange in the playground puts a box under the one that feeds it, when that does not make the drawing wider.
+
+- The playground draws the background colour (`bgcolor`) of toggles, and Arrange puts narrow boxes close together.
 
 ## [0.2.0]
 
