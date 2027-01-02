@@ -37,6 +37,7 @@ library
                     Hs2Max.Objects
                     Hs2Max.Py2Max
                     Hs2Max.Signal
+                    Hs2Max.Dsp
                     Hs2Max.Sim
                     Hs2Max.Probe
                     Hs2Max.Demo
@@ -67,7 +68,8 @@ test-suite spec
   type:             exitcode-stdio-1.0
   hs-source-dirs:   test
   main-is:          Spec.hs
-  other-modules:    LiteSpec
+  other-modules:    DspSpec
+                    LiteSpec
                     SignalSpec
                     SimSpec
   build-depends:    hs2max

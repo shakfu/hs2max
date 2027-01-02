@@ -21,6 +21,8 @@ Start with hs2max-lite. Its errors have the same text as hs2max's. It comes in t
 - `hs2max-lite`, a single executable: the MicroHs compiler, its `base` library and the hs2max-lite library. `hs2max-lite Synth.hs` compiles `Synth.hs` and runs it, and the program writes the `.maxpat`. With no file, it starts a [REPL](lite/README.md#repl) with hs2max-lite imported. It needs no C compiler, Haskell toolchain or other files. Download a [release](lite/README.md#install), or build it with `make hs2max-lite`.
 - The [browser playground](https://shakfu.github.io/hs2max/): the same compiler as WebAssembly.
 
+![browser-playground](docs/media/hs2max-screenshot.png)
+
 Use hs2max if you already work with GHC, or need what it adds: errors at compile time, the signal simulator, and py2max validation, preview and Max for Live devices.
 
 [hs2max and hs2max-lite compared](#hs2max-and-hs2max-lite-compared) shows the same patch in each.
@@ -120,7 +122,7 @@ hs2max code needs three extensions:
 
 - **Escape hatch:** `raw @2 @1 "myext 1 2"` gives an unchecked box.
 
-- **Runtime errors:** a patchline cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` below 1, a negative `delay`, `signum` on a signal, arithmetic on `Atom`, and `unsafeInput` past the declared inputs of `msp`.
+- **Runtime errors:** a patchline cannot fail at runtime. These still call `error` during `build`: `raw ""`, `feedbackN` or `feedbacks` below 1, a negative `delay`, `signum` or an inverse function such as `asin` on a signal, arithmetic on `Atom`, an infinite or NaN constant in a signal, and `unsafeInput` past the declared inputs of `msp`.
 
 ### Signal expressions
 
@@ -186,11 +188,13 @@ out1 = v14;
 
 - Constants fold (`mtof 69 * 2` is `880`) and become object arguments (`*~ 0.4`, `!-~ 1`, `clip~ -1 1`).
 
-- `feedback` is a one-sample loop, compiled to a gen `History`. `feedbackN d` loops through a `d`-sample gen `Delay`, e.g. a comb filter or Karplus-Strong. Both set the `'Loop` index. `msp` accepts only `'NoLoop`, so a loop in MSP fails with `Expected: Sig NoLoop Signal`.
+- `feedback` is a one-sample loop, compiled to a gen `History`. `feedbackN d` loops through a `d`-sample gen `Delay`, e.g. a comb filter or Karplus-Strong. `feedbacks` closes loops that read each other, for filters with more than one state. All set the `'Loop` index. `msp` accepts only `'NoLoop`, so a loop in MSP fails with `Expected: Sig NoLoop Signal`.
 
 - `delay d x` delays without a loop, so both backends take it (`delay~` in MSP).
 
 - Operators: `+ - * /`, `abs`, `min`, `max`, `cycle`, `phasor`, `noise`, `tanh`, `clip`, `mtof`, `sqrt`, `delay`. Each means the same in both backends, checked in Max by `make probe` (see Simulator).
+
+- Prelude's `exp`, `log`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `pi` and `**` work on signals, with `S.floor` and `S.samplerate`. Their MSP forms (`sinx~`, `cosx~`, `tanx~`, `log~`, `pow~`, `trunc~`, `mstosamps~`) are checked in Max by `make probe` too.
 
 - Comparisons `gt`, `lt` and `eq` give 1 or 0. `switch c a b` is `a` where `c` is not 0, else `b`: gen `switch`, MSP `selector~ 2`.
 
@@ -225,6 +229,8 @@ out1 = v14;
   glide :: SigS l -> SigS l
   glide = S.slide 2400 2400
   ```
+
+- `Hs2Max.Dsp` has envelopes, filters, a saw and a reverb built from these operators: `D.decay`, `D.adsr`, `D.saw`, `D.svf`, `D.fdn` and more ([list](lite/README.md#dsp-helpers)).
 
 - A value reused in an expression is compiled once, however deep: 64 levels of `v + v` compile to 64 additions.
 
@@ -261,9 +267,9 @@ The interpreters share arithmetic and oscillator code. `runGen` and `runMSP` add
 
 Because of the last row, the random tests compare MSP with `simulateMSP`, which uses `phasor~`'s wrap rule. Gen is compared with `simulate`. A frequency that changes sign can land the phase on exactly 1.
 
-The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order, and `hi` when `lo > hi`; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1. For `msp`: output k leaves outlet k, and Max numbers outlets by x, not creation order.
+The probe confirmed in both backends: `cycle` is a cosine from phase 0; `clip(x, lo, hi)` order, and `hi` when `lo > hi`; division by zero gives 0; negative literals; `mtof` at 440 Hz; noise in [-1, 1]. It also confirmed gen `History`, `Delay d(n)`, `d.write`/`d.read(n)` in and out of loops, and `delay~ n n`. For filters: `biquad~`'s equation and coefficient order with constant coefficients, and `slide~` with constant or signal slide values, below 1 acting as 1. For signal math: `exp`, `log` above 0, `sin`, `cos`, `tan`, `**`, `floor`, `samplerate`, and the objects `msp` uses for them. For `gen`: the coupled loops of `feedbacks`. For `msp`: output k leaves outlet k, and Max numbers outlets by x, not creation order.
 
-To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 68 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `Hs2Max.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording; run `make probe-vectors` after it, or `make test` fails on stale vectors.
+To rerun the probe, run `make probe` and open `build/out/probe.maxpat` in Max. The patch turns DSP on, records 89 channels into a `buffer~`, and writes `build/out/probe.wav`. `make test` then compares each channel with `runGen` or `runMSP` on the code that backend emits. Each test names what it checks, e.g. `clip/gen: clip(x, lo, hi) argument order`. A codebox that fails to compile in Max records zeros. Probes are listed in `Hs2Max.Probe`. A recording from an older probe patch fails where the emitted code has changed since. New probes go last; their channels are pending in an older recording. Without `build/out/probe.wav`, the tests read `test/data/probe.wav`, the first 1024 samples after the impulse. `make probe-fixture` refreshes it from a new recording; run `make probe-vectors` after it, or `make test` fails on stale vectors.
 
 ### Where the types stop
 

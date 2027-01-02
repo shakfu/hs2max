@@ -16,12 +16,14 @@ import Test.QuickCheck
 
 -- * Random expressions
 
-data BOp = BAdd | BSub | BMul | BDiv | BMin | BMax | BGt | BLt | BEq deriving (Show, Enum, Bounded)
+data BOp = BAdd | BSub | BMul | BDiv | BMin | BMax | BGt | BLt | BEq | BPow deriving (Show, Enum, Bounded)
 
-data UOp = UTanh | UAbs | USqrt | UMtof | UCycle | UPhasor deriving (Show, Enum, Bounded)
+data UOp = UTanh | UAbs | USqrt | UMtof | UCycle | UPhasor | USin | UCos | UTan | ULog | UFloor deriving (Show, Enum, Bounded)
 
--- | An expression over inputs 1 and 2. 'EY' reads the innermost loop.
-data E = EIn Int | EC Double | EB BOp E E | EU UOp E | EClip E E E | ENoise Int | EDelay Int E | ELoop Int E | EY
+-- | An expression over inputs 1 and 2. 'EY' k reads the k-th loop around it.
+-- 'EExp' is in gen only: MSP's @pow~@ rounds differently, and @floor@ or an
+-- oscillator can make that difference large.
+data E = EIn Int | EC Double | EB BOp E E | EU UOp E | EClip E E E | ENoise Int | EDelay Int E | ELoop Int E | ELoops [(Int, E)] E | EY Int | ERate | EExp E
   | EBiquad [Double] E | ESlide E E E | ESwitch E E E
   deriving (Show)
 
@@ -39,9 +41,12 @@ genE loops n
         , (1, ESlide <$> sub <*> sub <*> sub)
         , (1, ESwitch <$> sub <*> sub <*> sub)
         ]
-          <> [(2, ELoop <$> choose (1, 3) <*> genE loops (n - 1)) | loops]
+          <> concat [[(2, ELoop <$> choose (1, 3) <*> genE loops (n - 1)), (2, coupledE), (1, EExp <$> sub)] | loops]
   where
     sub = genE loops (n `div` 2)
+    coupledE = do
+      k <- choose (2, 3)
+      ELoops <$> vectorOf k ((,) <$> choose (1, 3) <*> genE loops (n `div` k)) <*> sub
     -- lowpass, a two-pole resonator, and a DC blocker
     stable = [[0.1, 0, 0, -0.9, 0], [0.5, 0.3, 0.1, -0.4, 0.2], [1, -1, 0, -0.9997, 0]]
     leaf =
@@ -49,12 +54,16 @@ genE loops n
         [ (3, EIn <$> choose (1, 2))
         , (3, EC <$> elements [-2, -0.5, 0, 0.25, 1, 3, 69, 440])
         , (1, ENoise <$> choose (0, 1))
+        , (1, pure ERate)
         ]
-          <> [(2, pure EY) | loops]
+          <> [(3, EY <$> choose (0, 3)) | loops]
 
--- | Build a signal. @loop@ closes 'ELoop'; @ys@ are the enclosing loop values.
-toSig :: (Int -> (Sig l 'Signal -> Sig l 'Signal) -> Sig l 'Signal) -> [Sig l 'Signal] -> [Sig l 'Signal] -> E -> Sig l 'Signal
-toSig loop ins = go
+-- | The two ways to close a loop.
+data Closers l = Closers (Int -> (Sig l 'Signal -> Sig l 'Signal) -> Sig l 'Signal) ([Int] -> ([Sig l 'Signal] -> ([Sig l 'Signal], [Sig l 'Signal])) -> [Sig l 'Signal])
+
+-- | Build a signal. @ys@ are the enclosing loop values.
+toSig :: Closers l -> [Sig l 'Signal] -> [Sig l 'Signal] -> E -> Sig l 'Signal
+toSig (Closers loop loops) ins = go
   where
     go ys = \case
       EIn k -> ins !! (k - 1)
@@ -65,11 +74,14 @@ toSig loop ins = go
       ENoise k -> S.noise (if k == 0 then "a" else "b")
       EDelay d a -> S.delay d (go ys a)
       ELoop d body -> loop d (\y -> go (y : ys) body)
+      ELoops ls out -> head (loops (map fst ls) (\new -> (map (go (new <> ys) . snd) ls, [go (new <> ys) out])))
+      ERate -> S.samplerate / 12000
+      EExp a -> exp (S.tanh (go ys a) * 3)
       EBiquad [a0, a1, a2, b1, b2] a -> S.biquad a0 a1 a2 b1 b2 (go ys a)
       EBiquad cs _ -> error ("EBiquad: " <> show cs)
       ESlide u d a -> S.slide (go ys u) (go ys d) (go ys a)
       ESwitch c a b -> S.switch (go ys c) (go ys a) (go ys b)
-      EY -> case ys of
+      EY k -> case drop k ys <> ys of
         (y : _) -> y
         [] -> ins !! 0
     bop = \case
@@ -82,6 +94,7 @@ toSig loop ins = go
       BGt -> S.gt
       BLt -> S.lt
       BEq -> S.eq
+      BPow -> (**)
     uop = \case
       UTanh -> S.tanh
       UAbs -> abs
@@ -89,9 +102,14 @@ toSig loop ins = go
       UMtof -> S.mtof
       UCycle -> S.cycle
       UPhasor -> S.phasor
+      USin -> sin
+      UCos -> cos
+      UTan -> tan
+      ULog -> log
+      UFloor -> S.floor
 
-noLoop :: Int -> (Sig l 'Signal -> Sig l 'Signal) -> Sig l 'Signal
-noLoop _ _ = error "no loops here"
+noLoop :: Closers l
+noLoop = Closers (error "no loops here") (error "no loops here")
 
 -- * Running the backends
 
@@ -175,6 +193,13 @@ spec = do
       take 5 (run1 (S.phasor 12000)) `approx` [0, 0.25, 0.5, 0.75, 0]
     it "cycle is a cosine" $
       take 3 (run1 (S.cycle 12000)) `approx` [1, cos (pi / 2), -1]
+    it "feedbacks: a sine and cosine that turn by 0.1 per sample" $
+      simulate nSamples [impulse] (S.feedbacks [1, 1] (\ys -> let { s = head ys * cos 0.1 + ys !! 1 * sin 0.1; c = ys !! 1 * cos 0.1 - head ys * sin 0.1 + x } in ([s, c], [s, c])))
+        `shouldSatisfy` same [[f (0.1 * fromIntegral t) | t <- [0 .. nSamples - 1]] | f <- [sin, cos]]
+    it "log keeps its input at 1e-30 or more" $
+      head (simulate 3 [[-1, 0, 1]] [log x]) `approx` [log 1e-30, log 1e-30, 0]
+    it "powers are 0 where the result is infinite or undefined" $
+      head (simulate 3 [[-4, 0, 1e300]] [x ** (-1.5) + x ** 2]) `approx` [16, 0, 0]
     it "biquad as a one-pole lowpass: b1 is subtracted" $
       run1 (S.biquad 0.1 0 0 (-0.9) 0 x) `approx` [0.1 * 0.9 ^ t | t <- [0 .. nSamples - 1]]
     it "biquad feedforward taps a0 a1 a2" $
@@ -225,6 +250,8 @@ spec = do
       property $ forAll inputsGen $ agree (\[a, b] -> (S.gt a 0.5 + S.lt 1 b + S.gt 0 a, S.eq a b + S.eq 0.25 (a * 0) + S.lt a b))
     it "on switch with a comparison, a signal and a constant condition" $
       property $ forAll inputsGen $ agree (\[a, b] -> (S.switch (S.gt a b) (S.cycle a) b, S.switch a 1 (-1) + S.switch (b * 0) a 2))
+    it "on exp, and powers with a constant or signal base" $
+      property $ forAll inputsGen $ agree (\[a, b] -> (exp a + 2 ** b, abs a ** b + b ** 2 + b ** 0.5))
     it "on a constant output" $
       property $ forAll inputsGen $ agree (\_ -> (0.25, S.mtof 69))
     it "on random loop-free expressions" $
@@ -234,12 +261,19 @@ spec = do
       property $ forAll (sized (\n -> (,) <$> genE True n <*> genE True n)) $ \(e1, e2) ->
         forAll inputsGen $ \ins ->
           let f :: [Sig 'Loop 'Signal] -> (Sig 'Loop 'Signal, Sig 'Loop 'Signal)
-              f is = (toSig S.feedbackN is [] e1, toSig S.feedbackN is [] e2)
+              f is = let c = Closers S.feedbackN S.feedbacks in (toSig c is [] e1, toSig c is [] e2)
               ref = simulate nSamples ins (let (p, q) = f inputs2 in [p, q])
               code = case emitted (build (() <$ gen @'[ 'Signal, 'Signal] (\(a :& b :& HNil) -> let (p, q) = f [a, b] in p :& q :& HNil))) of
                 ([c], _) -> c
                 _ -> error "no gen box"
            in counterexample (show code) (fmap (same ref) (runGen nSamples ins code) === Right True)
+    it "on loops that exchange their values (gen)" $
+      let f :: [Sig 'Loop 'Signal] -> (Sig 'Loop 'Signal, Sig 'Loop 'Signal)
+          f is = case S.feedbacks [1, 1, 1] (\ys -> let y k = ys !! k in ([y 1 + head is, y 0, y 1], [y 2, y 0])) of
+            [p, q] -> (p, q)
+            _ -> error "two outputs"
+          at k = [if t >= k && even (t - k) then 1 else 0 | t <- [0 .. nSamples - 1]]
+       in viaGenLoop f [impulse, []] `shouldBe` Right [at 3, at 1]
     it "on Karplus-Strong (gen)" $ do
       let ks :: Sig 'Loop 'Signal -> Sig 'Loop 'Signal
           ks excite = S.feedbackN 50 (\y -> excite + (y + S.delay 1 y) * 0.498)

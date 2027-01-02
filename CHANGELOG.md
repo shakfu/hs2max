@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 
 ### Added
 
+- `Hs2Max.Lite.Dsp` and `Hs2Max.Dsp`: envelopes, a band-limited saw, filters, pan and a reverb ([list](lite/README.md#dsp-helpers)). Both packages share one definition of each, through the classes `Dsp` and `DspLoop`. `decay` and `onePole` use `slide` instead of `feedback`, so `msp` accepts them. Times and frequencies can be signals and hold at any sample rate, except in the `biquad` filters, which assume 48 kHz.
+
+- `feedbacks` closes loops that read each other. Nested `feedback` could express them, but each state computed the others again: five states took 2850 operators, and take 50 with `feedbacks`.
+
+- Signals have a `Floating` instance, `floor` and `samplerate`. `make probe` has 21 new channels for these and `feedbacks`, recorded in Max 9. By Max's reference, `log~` gives 1e-8 for an input of 0 or less and gen gives NaN, so the input is kept at 1e-30 or more in both.
+
 - `make build-aihc` builds `hs2max-demo` and `hs2max-probe` with [aihc](https://github.com/ai-haskell-compiler/aihc) at `-O2`, into `build/aihc`. The patches they write are byte-identical to the GHC build's. The `hs2max-demo` binary is 1.9 MB.
 
 - `make test-aihc` runs `spec` and `lite-spec` built by aihc, and checks that aihc rejects each `test/fail` case and accepts it with the fault corrected. It builds in `build/aihc-test`, because `aihc test` adds the test dependencies to `aihc.lock`.
@@ -25,6 +31,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ver
 - Arrange in the playground puts a box under the one that feeds it, when that does not make the drawing wider.
 
 - The playground draws the background colour (`bgcolor`) of toggles, and Arrange puts narrow boxes close together.
+
+### Fixed
+
+- An infinite or NaN constant in a signal is an error. It was written to gen code as `Infinity`: `realToFrac` turns NaN into a large number, which hid it.
 
 ## [0.2.0]
 

@@ -8,6 +8,7 @@ import Data.ByteString.Lazy.Char8 qualified as BL
 import Data.Text qualified as T
 import Hs2Max
 import Hs2Max.Demo qualified as Demo
+import Hs2Max.Dsp qualified as D
 import Hs2Max.Lite qualified as L
 import Hs2Max.Lite.Json qualified as LJ
 import Hs2Max.Lite.Objects qualified as LO
@@ -100,10 +101,35 @@ liteAll = do
       LS.clip (-1) b (LS.biquad 0.5 0.3 0.1 (-0.4) 0.2 (LS.slide 2 b (LS.delay 4 (LS.phasor a + LS.noise "n"))))
         + LS.sqrt (abs a) / LS.mtof (LS.min a 60) - LS.max (1 - b) (2 / a) * LS.cycle 440
 
+-- | Every DSP helper, in each backend that runs it.
+typedDsp :: Patch s ()
+typedDsp = do
+  _ <- gen @'[ 'Signal, 'Signal] $ \(a :& b :& HNil) -> dspOps a b :& loopOps a b :& HNil
+  _ <- msp @"dsp" @'[ 'Signal, 'Signal] $ \(a :& b :& HNil) -> dspOps a b :& HNil
+  pure ()
+
+liteDsp :: L.Patch s ()
+liteDsp = do
+  _ <- L.gen 2 $ \ins -> case ins of
+    [a, b] -> [dspOps a b, loopOps a b]
+    _ -> []
+  _ <- L.msp "dsp" 2 $ \ins -> case ins of
+    [a, b] -> [dspOps a b]
+    _ -> []
+  pure ()
+
+dspOps :: D.Dsp s => s -> s -> s
+dspOps a b = l * D.decay 20 a - r + D.wrap 0 1 (D.rising a) * exp a + log b ** sin a + cos b * tan a
+  where
+    (l, r) = D.pan a (D.peak 900 1 3 (D.notch 50 9 (D.bandpass 900 2 (D.highpass 90 1 (D.lowpass 900 1 (D.onePole 9000 (D.saw b)))))))
+
 liteValue :: (forall s. L.Patch s ()) -> Either String Value
 liteValue p = case L.build p of
   Left errs -> Left (unlines errs)
   Right (L.MaxPat j) -> eitherDecode (BL.pack (LJ.encode j))
+
+loopOps :: D.DspLoop s => s -> s -> s
+loopOps a b = sum (D.fdn [3, 5] 90 2000 (D.hold a b)) * D.adsr 1 2 0.5 3 a + D.band (D.svf a 2 b)
 
 -- | The ```haskell blocks of a markdown file, in order.
 haskellBlocks :: String -> [String]
@@ -148,6 +174,8 @@ spec = describe "lite" $ do
     liteValue liteDemo `shouldBe` Right (toJSON (build Demo.synth))
   it "compiles every signal operator as the typed library does" $
     liteValue liteAll `shouldBe` Right (toJSON (build typedAll))
+  it "compiles every DSP helper as the typed library does" $
+    liteValue liteDsp `shouldBe` Right (toJSON (build typedDsp))
   it "rejects a box from another patcher" $ do
     (code, _, err) <-
       readProcessWithExitCode "cabal" ["exec", "-v0", "--", "ghc", "-fno-code", "-ilite/src", "lite/test/fail/ScopeEscape.hs"] ""

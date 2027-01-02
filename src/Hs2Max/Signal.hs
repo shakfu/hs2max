@@ -32,6 +32,8 @@ module Hs2Max.Signal
   , slide
   , mtof
   , sqrt
+  , floor
+  , samplerate
   , min
   , max
   , gt
@@ -41,6 +43,7 @@ module Hs2Max.Signal
   , delay
   , feedback
   , feedbackN
+  , feedbacks
     -- * Backends
   , gen
   , msp
@@ -68,13 +71,14 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.TypeLits (KnownSymbol, symbolVal)
 import Hs2Max.Layout (boxWidthFor)
-import Hs2Max.Lite.Expr (GNode (..), Graph (..), LoopVar (..), MspOps (..), Op (..), Term (..), app, compile, lowerGen, lowerMSP, mspBody, mspPorts, num, recTerm)
+import Hs2Max.Lite.Dsp qualified as D
+import Hs2Max.Lite.Expr (GNode (..), Graph (..), LoopVar (..), MspOps (..), Op (..), Term (..), app, compile, finite, lowerGen, lowerMSP, mspBody, mspPorts, notFinite, num, recTerms)
 import Hs2Max.Lite.Expr qualified as E
 import Hs2Max.Objects qualified as O
 import Hs2Max.Patch (Patch, addBox, addLine, runPatch)
 import Hs2Max.Typed (HL (..), InletRejects, Msg (..), Node, Signature (..), hlength, hmap, inletBox, outletBox, subpatcherBox, unsafeNode)
 import Hs2Max.Types (BoxId)
-import Prelude hiding (cycle, max, min, sqrt, tanh)
+import Prelude hiding (cycle, floor, max, min, sqrt, tanh)
 import Prelude qualified as P
 
 -- | Whether an expression contains a feedback loop.
@@ -111,6 +115,9 @@ un op (Sig a) = Sig (app op [a])
 bin :: Op -> Sig l k -> Sig l k -> Sig l k
 bin op (Sig a) (Sig b) = Sig (app op [a, b])
 
+constant :: Double -> Term
+constant = maybe (error ("Hs2Max.Signal: " <> notFinite)) Const . finite
+
 instance (k ~ 'Signal) => Num (Sig l k) where
   (+) = bin Add
   (-) = bin Sub
@@ -118,11 +125,55 @@ instance (k ~ 'Signal) => Num (Sig l k) where
   negate = bin Sub 0
   abs = un Abs
   signum = error "Hs2Max.Signal: signum has no MSP object"
-  fromInteger = Sig . Const . fromInteger
+  fromInteger = Sig . constant . fromInteger
 
 instance (k ~ 'Signal) => Fractional (Sig l k) where
   (/) = bin Div
-  fromRational = Sig . Const . fromRational
+  fromRational = Sig . constant . fromRational
+
+-- | The elementary functions, so Prelude's @exp@, @pi@ and @**@ work on
+-- signals. @log@ of a value below 1e-30 is @log 1e-30@, and @**@ gives 0
+-- where the result is infinite or undefined. The inverse functions are
+-- errors.
+instance (k ~ 'Signal) => Floating (Sig l k) where
+  pi = Sig . constant $ pi
+  exp = un Exp
+  log x = un Log (max x 1e-30)
+  sin = un Sin
+  cos = un Cos
+  tan = un Tan
+  tanh = un Tanh
+  sqrt = un Sqrt
+  (**) = bin Pow
+  sinh x = (exp x - exp (negate x)) / 2
+  cosh x = (exp x + exp (negate x)) / 2
+  asin _ = unsupported "asin"
+  acos _ = unsupported "acos"
+  atan _ = unsupported "atan"
+  asinh _ = unsupported "asinh"
+  acosh _ = unsupported "acosh"
+  atanh _ = unsupported "atanh"
+
+unsupported :: String -> a
+unsupported name = error ("Hs2Max.Signal: " <> name <> " of a signal is not supported")
+
+instance (k ~ 'Signal) => D.Dsp (Sig l k) where
+  phasor = phasor
+  samplerate = samplerate
+  floor = floor
+  delay = delay
+  min = min
+  max = max
+  gt = gt
+  lt = lt
+  switch = switch
+  slide = slide
+  biquad = biquad
+
+-- | 'Loop' only, so a looping helper in 'msp' is a type error.
+instance (l ~ 'Loop, k ~ 'Signal) => D.DspLoop (Sig l k) where
+  feedback = feedback
+  feedbacks = feedbacks
 
 -- | Cosine oscillator at a frequency in Hz.
 cycle :: Sig l 'Signal -> Sig l 'Signal
@@ -145,6 +196,14 @@ min, max :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
 min = bin Min
 max = bin Max
 
+-- | The largest whole number not above the input.
+floor :: Sig l 'Signal -> Sig l 'Signal
+floor = un Floor
+
+-- | The sample rate in Hz, known when the patch runs.
+samplerate :: Sig l 'Signal
+samplerate = Sig (app SampleRate [])
+
 -- | Comparisons: 1 when true, else 0. @gt a b@ is @a > b@.
 gt, lt, eq :: Sig l 'Signal -> Sig l 'Signal -> Sig l 'Signal
 gt = bin Gt
@@ -165,7 +224,7 @@ clip (Sig lo) (Sig hi) (Sig x) = Sig (app Clip [x, lo, hi])
 -- type: MSP runs it as one object, gen as a History. Coefficients are
 -- numbers: @biquad~@ reads a signal coefficient once per vector.
 biquad :: Double -> Double -> Double -> Double -> Double -> Sig l 'Signal -> Sig l 'Signal
-biquad a0 a1 a2 b1 b2 (Sig x) = Sig (app Biquad (x : map Const [a0, a1, a2, b1, b2]))
+biquad a0 a1 a2 b1 b2 (Sig x) = Sig (app Biquad (x : map constant [a0, a1, a2, b1, b2]))
 
 -- | @slide up down x@, as @slide~@: @y = y[-1] + (x - y[-1]) / s@, with
 -- @s = up@ when @x@ rises and @down@ when it falls. Values below 1 act as 1.
@@ -182,7 +241,22 @@ feedback = feedbackN 1
 feedbackN :: Int -> (Sig 'Loop 'Signal -> Sig 'Loop 'Signal) -> Sig 'Loop 'Signal
 feedbackN d f
   | d < 1 = error ("Hs2Max.Signal.feedbackN: a loop needs a delay of at least 1, got " <> show d)
-  | otherwise = Sig (recTerm d (term . f . Sig))
+  | otherwise = head (feedbacks [d] (\ys -> let y = f (head ys) in ([y], [y])))
+
+-- | Loops that read each other, for filters and oscillators with more than
+-- one state. @feedbacks ds f@ makes one loop per delay in @ds@, in samples.
+-- @f@ gets each loop's delayed value, and returns their next values and the
+-- results. A sine and cosine that turn by @w@ radians per sample:
+--
+-- > feedbacks [1, 1] (\\[s, c] -> let { s' = s + w * c; c' = c - w * s' } in ([s', c'], [s']))
+feedbacks :: [Int] -> ([Sig 'Loop 'Signal] -> ([Sig 'Loop 'Signal], [Sig 'Loop 'Signal])) -> [Sig 'Loop 'Signal]
+feedbacks ds f
+  | any (< 1) ds = error ("Hs2Max.Signal.feedbacks: a loop needs a delay of at least 1, got " <> show (minimum ds))
+  | otherwise = map Sig (recTerms ds (\hs -> let (a, b) = f (map Sig hs) in (sameLength (map term a), map term b)))
+  where
+    sameLength ts
+      | length ts == length ds = ts
+      | otherwise = error ("Hs2Max.Signal.feedbacks: " <> show (length ds) <> " delays but " <> show (length ts) <> " next values")
 
 -- | The input @d@ samples earlier, 0 before that. No loop, so MSP can run it
 -- (as @delay~@).

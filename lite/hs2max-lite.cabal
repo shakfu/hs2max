@@ -13,6 +13,7 @@ library
   ghc-options:      -Wall
   exposed-modules:  Hs2Max.Lite
                     Hs2Max.Lite.Core
+                    Hs2Max.Lite.Dsp
                     Hs2Max.Lite.Expr
                     Hs2Max.Lite.Json
                     Hs2Max.Lite.Objects

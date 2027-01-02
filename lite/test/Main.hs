@@ -7,6 +7,7 @@ import Data.IORef
 import Data.List (isInfixOf)
 import Hs2Max.Lite
 import Hs2Max.Lite.Json
+import qualified Hs2Max.Lite.Dsp as D
 import qualified Hs2Max.Lite.Objects as O
 import qualified Hs2Max.Lite.Signal as S
 import System.Exit (exitFailure)
@@ -121,6 +122,36 @@ tests =
            , "gen~: delay: negative delay -1"
            , "gen~: signum has no MSP object"
            ]
+    )
+  , ( "an infinite or NaN constant is a build error"
+    , map (\c -> errorsOf (() <$ gen 1 (\[x] -> [x * realToFrac c, S.biquad c 0 0 0 0 x]))) [1 / 0, 0 / 0 :: Double]
+        == replicate 2 ["gen~: a constant is infinite or not a number"]
+    )
+  , ( "a filter with Q 0 is a build error"
+    , errorsOf (() <$ gen 1 (\[x] -> [D.lowpass 100 0 x])) == ["gen~: a constant is infinite or not a number"]
+    )
+  , ( "onePole is a slide~ in msp"
+    , null (errorsOf (() <$ msp "m" 1 (\[x] -> [D.onePole 800 x])))
+        && count "\"text\":\"slide~" (jsonOf (() <$ msp "m" 1 (\[x] -> [D.onePole 800 x]))) == 1
+    )
+  , ( "feedbacks shares its loops between outputs"
+    , let code = jsonOf (() <$ gen 1 (\[x] -> S.feedbacks [1, 4] (\[a, b] -> ([x + b * 0.5, a], [a - b, a + b]))))
+       in (count "History " code, count "Delay " code, count " * " code) == (1, 1, 1)
+    )
+  , ( "feedbacks reports its errors"
+    , errorsOf (() <$ gen 1 (\[x] -> S.feedbacks [1, 1] (\_ -> ([x], [x])) ++ S.feedbacks [0] (\ys -> (ys, ys)) ++ S.feedbacks [1] (\_ -> ([signum x], [x])) ++ [asin x]))
+        == [ "gen~: feedbacks: 2 delays but 1 next values"
+           , "gen~: feedbacks: a loop needs a delay of at least 1, got 0"
+           , "gen~: signum has no MSP object"
+           , "gen~: asin of a signal is not supported"
+           ]
+    )
+  , ( "a sweepable filter builds"
+    , null (errorsOf (() <$ gen 2 (\[x, f] -> [D.low (D.svf f 2 (D.saw x)) * D.adsr 1 2 0.5 3 x])))
+    )
+  , ( "msp rejects a helper that loops"
+    , errorsOf (() <$ msp "m" 2 (\[t, x] -> [D.hold t x]))
+        == ["msp m: feedback needs gen; MSP cannot loop within a signal vector"]
     )
   -- 64 nodes, but a tree of 2^64: these finish only if every pass follows sharing.
   , ( "gen compiles a value shared 64 levels deep once per node"

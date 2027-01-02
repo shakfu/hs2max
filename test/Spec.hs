@@ -14,6 +14,7 @@ import Hs2Max.Layout (boxWidthFor)
 import Hs2Max.Objects qualified as O
 import Hs2Max.Py2Max qualified as Py
 import Hs2Max.Signal qualified as S
+import DspSpec qualified
 import SignalSpec qualified
 import SimSpec qualified
 import LiteSpec qualified
@@ -73,6 +74,7 @@ main = do
   hspec $ do
     SignalSpec.spec
     SimSpec.spec
+    DspSpec.spec
     LiteSpec.spec
     describe "objects" $ do
       it "write the same boxes as py2max for its quick start" $

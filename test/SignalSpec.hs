@@ -63,6 +63,14 @@ spec = do
       let lp a x = feedback (\y -> x * a + y * (1 - a))
           code = genOf (gen1 (\x -> lp 0.5 (lp 0.1 x) + lp 0.2 x))
       [count ("History h" <> T.pack (show k) <> ";") code | k <- [1 .. 4 :: Int]] `shouldBe` [1, 1, 1, 0]
+    it "gives the outputs of one feedbacks the same loops" $ do
+      let states n x = S.feedbacks (replicate n 1) (\ys -> let vs = [x + sum [y * realToFrac (0.1 / fromIntegral (i + j) :: Double) | (j, y) <- zip [1 :: Int ..] ys] | i <- [1 .. n]] in (vs, vs))
+          code = genOf (() <$ gen @Stereo (\(x :& _ :& HNil) -> case states 5 x of { [a, b, c, d, e] -> a + b + c :& d + e :& HNil; _ -> error "five states" }))
+      (count "History " code, count " * " code) `shouldBe` (5, 25)
+    it "compiles feedback nested 20 deep" $
+      count "History " (genOf (gen1 (\x -> iterate (\f v -> feedback (\y -> f (v + y) * 0.5)) id !! 20 $ x))) `shouldBe` 20
+    it "writes samplerate in place" $
+      genOf (gen1 (\x -> x / S.samplerate)) `shouldBe` "v2 = in1 / samplerate;\nout1 = v2;\n"
     -- 64 nodes, but a tree of 2^64: these finish only if every pass follows sharing.
     it "compiles a value shared 64 levels deep once per node" $
       count " + " (genOf (gen1 (\x -> iterate (\v -> v + v) x !! 64))) `shouldBe` 64
@@ -129,6 +137,11 @@ spec = do
     it "feeds a comparison to switch without !=~" $
       fst (mspOf (msp1 (\x -> S.switch (S.gt x 0.5) (S.cycle x) x)))
         `shouldBe` [Nothing, Just ">~ 0.5", Just "!-~ 2", Just "cycle~", Just "selector~ 2", Nothing]
+    it "runs exp and ** as pow~, with the exponent on the left" $ do
+      fst (mspOf (msp1 exp)) `shouldBe` [Nothing, Just "pow~ 2.718281828459045", Nothing]
+      mspOf (msp1 (\x -> x ** 2)) `shouldBe` ([Nothing, Just "pow~", Just "sig~ 2", Nothing], [("obj-3", 0, "obj-2", 0), ("obj-1", 0, "obj-2", 1), ("obj-2", 0, "obj-4", 0)])
+    it "runs samplerate as the samples in 1000 ms" $
+      fst (mspOf (msp1 (const S.samplerate))) `shouldBe` [Nothing, Just "mstosamps~", Just "sig~ 1000", Nothing]
     it "builds no box for x * 1 + 0" $
       mspOf (msp1 (\x -> x * 1 + 0)) `shouldBe` ([Nothing, Nothing], [("obj-1", 0, "obj-2", 0)])
     it "flips a comparison with a constant on the left" $

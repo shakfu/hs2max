@@ -40,7 +40,7 @@ run as
 -- | MicroHs's REPL writes @import M@ for each module argument, so an
 -- argument can carry @qualified ... as@.
 replImports :: [String]
-replImports = ["Hs2Max.Lite", "qualified Hs2Max.Lite.Objects as O", "qualified Hs2Max.Lite.Signal as S"]
+replImports = ["Hs2Max.Lite", "qualified Hs2Max.Lite.Objects as O", "qualified Hs2Max.Lite.Signal as S", "qualified Hs2Max.Lite.Dsp as D"]
 
 -- | The REPL imports modules, not files: @dir/Synth.hs@ becomes @-idir Synth@.
 -- A bare @-i@ would clear the search path, so an empty directory adds none.
@@ -52,7 +52,8 @@ toModule a
 banner :: String
 banner =
   unlines
-    [ "hs2max-lite REPL. Imported: Hs2Max.Lite, Hs2Max.Lite.Objects as O, Hs2Max.Lite.Signal as S."
+    [ "hs2max-lite REPL. Imported: Hs2Max.Lite, Hs2Max.Lite.Objects as O, Hs2Max.Lite.Signal as S,"
+    , "Hs2Max.Lite.Dsp as D."
     , "  writePatch \"x.maxpat\" p   write patch p"
     , "  :reload                    reload modules after editing them"
     , "  :help, :quit"

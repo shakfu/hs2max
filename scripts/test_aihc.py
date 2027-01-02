@@ -22,6 +22,7 @@ OUT = ROOT / "build/aihc-test"
 FAULTS = {
     "BangIntoSignal": ("O.metro [500]", "O.cycle_ []", "Cannot connect metro outlet 0 ('Bang) to cycle~ inlet 0: it rejects 'Bang"),
     "EmptyTrigger": ("trigger HNil", "trigger (TBang :& HNil)", "with '[]"),
+    "LoopHelperInMsp": ('msp @"sh" ', "gen ", "unsolved constraint DspLoop (Sig 'NoLoop"),
     "MspFeedback": ('msp @"lp" ', "gen ", "could not match 'NoLoop with 'Loop"),
     "NoOutlets": ("O.ezdac_ []", "O.metro [500]", 'unsolved constraint KnownMsg (SKind (Node s "ezdac~"'),
     "NoSuchInlet": ("inl @2", "inl @1", "has no inlet"),
@@ -37,7 +38,7 @@ LITE_FAULT = ("\\_ -> pure [out 0 outer]", "\\_ -> O.cycle_ [] >>= \\g -> pure [
 EXTS = "OverloadedStrings, LambdaCase, DerivingStrategies, DataKinds, MonoLocalBinds"
 FULL = f"  default-language: GHC2021\n  default-extensions: {EXTS}\n  build-depends: base, hs2max\n"
 LITE = "  default-language: Haskell2010\n  build-depends: base, hs2max-lite\n"
-SPEC = (f"  default-language: GHC2021\n  default-extensions: {EXTS}\n  other-modules: LiteSpec, SignalSpec, SimSpec\n"
+SPEC = (f"  default-language: GHC2021\n  default-extensions: {EXTS}\n  other-modules: DspSpec, LiteSpec, SignalSpec, SimSpec\n"
         "  build-depends: base, aeson, containers, text, bytestring, hs2max, hs2max-lite, hspec, QuickCheck, scientific, directory, filepath, process\n")
 
 

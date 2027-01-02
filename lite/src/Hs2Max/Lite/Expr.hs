@@ -6,7 +6,9 @@ module Hs2Max.Lite.Expr
     Op (..)
   , Term (Const, Input)
   , app
-  , recTerm
+  , finite
+  , notFinite
+  , recTerms
   , hasLoop
     -- * Graph
   , GNode (..)
@@ -33,27 +35,30 @@ import Data.Word (Word64)
 import Numeric (showFFloat)
 
 data Op = Add | Sub | Mul | Div | Min | Max | Cycle | Phasor | Noise String | Tanh | Clip | Mtof | Abs | Sqrt | Delay Int | Biquad | Slide
+  | Exp | Log | Sin | Cos | Tan | Pow | Floor | SampleRate
   | Gt | Lt | Equal -- ^ 1 when true, else 0
   | Switch -- ^ @switch(c, a, b)@: @a@ when @c /= 0@, else @b@
-  | Neq | Selector -- ^ MSP only: from 'lowerMSP'
+  | Neq | Selector | Trunc | MsToSamps -- ^ MSP only: from 'lowerMSP'
   deriving (Eq, Ord, Show)
 
--- | The expression tree. @Hist n@ reads the delayed value of the enclosing
--- @Rec n d@, @d@ samples late; nested loops get distinct @n@.
+-- | The expression tree. @Rec n [(d0, t0), (d1, t1), ..] out@ closes loops
+-- @n@, @n + 1@, ..: inside it, @Hist (n + i)@ is the value of @ti@, @di@
+-- samples earlier, so the loops can read each other. Its own value is @out@.
+-- Nested loops get distinct numbers.
 --
 -- A value reused in an expression is one heap object, but a walk over the
 -- tree visits it once per use: 64 levels of @v + v@ are 2^64 visits. 'App'
 -- and 'Rec' carry a structural hash, so passes memoize by hash and visit
 -- each distinct subterm once. Two different subterms with equal 64-bit
 -- hashes would be merged; the chance is about n^2 / 2^65 for n subterms.
-data Term = Const Double | Input Int | App Meta Op [Term] | Hist Int | Rec Meta Int Int Term
+data Term = Const Double | Input Int | App Meta Op [Term] | Hist Int | Rec Meta Int [(Int, Term)] Term
   deriving (Show)
 
--- | Built from the children in O(1), lazily: 'recTerm' reads 'mRecTop'
+-- | Built from the children in O(1), lazily: 'recTerms' reads 'mRecTop'
 -- before the hash of its body can be computed.
 data Meta = Meta
   { mHash :: Word64
-  , mRecTop :: Int -- ^ largest loop number inside, for 'recTerm'
+  , mRecTop :: Int -- ^ largest loop number inside, for 'recTerms'
   , mIdTop :: Int -- ^ largest loop number inside or read, for 'freshLoop'
   , mLoop :: Bool
   }
@@ -69,8 +74,14 @@ mkApp op ts =
     op
     ts
 
-mkRec :: Int -> Int -> Term -> Term
-mkRec n d b = Rec (Meta (combine (combine (combine 5 (fromIntegral n)) (fromIntegral d)) (hashOf b)) n (max n (idTop b)) True) n d b
+mkRec :: Int -> [(Int, Term)] -> Term -> Term
+mkRec n ls out = Rec (Meta (combine (hashLoops n ls) (hashOf out)) top (maximum (top : map idTop (out : map snd ls))) True) n ls out
+  where
+    top = n + length ls - 1
+
+-- | The hash of a 'Rec' without its output: outputs of one group share it.
+hashLoops :: Int -> [(Int, Term)] -> Word64
+hashLoops n = foldl (\h (d, b) -> combine (combine h (fromIntegral d)) (hashOf b)) (combine 5 (fromIntegral n))
 
 hashOf :: Term -> Word64
 hashOf t = case t of
@@ -83,7 +94,7 @@ hashOf t = case t of
 recTop, idTop :: Term -> Int
 recTop t = case t of
   App m _ _ -> mRecTop m
-  Rec _ n _ _ -> n
+  Rec m _ _ _ -> mRecTop m
   _ -> 0
 idTop t = case t of
   App m _ _ -> mIdTop m
@@ -112,9 +123,16 @@ hashString = foldl (\h c -> combine h (fromIntegral (fromEnum c))) 6
 app :: Op -> [Term] -> Term
 app op ts = maybe (identity op ts) Const (mapM constOf ts >>= fold op >>= finite)
   where
-    finite c = if isNaN c || isInfinite c then Nothing else Just c
     constOf (Const c) = Just c
     constOf _ = Nothing
+
+-- | Neither backend can write another number.
+finite :: Double -> Maybe Double
+finite c = if isNaN c || isInfinite c then Nothing else Just c
+
+-- | The front ends' error for a constant that is not 'finite'.
+notFinite :: String
+notFinite = "a constant is infinite or not a number"
 
 -- | @x + 0@ is @+0@ where @x@ is @-0@; that sign is the only change.
 -- @x * 0@ stays: it is not 0 where @x@ is infinite or NaN.
@@ -141,6 +159,13 @@ fold op cs = case (op, cs) of
   (Mtof, [m]) -> Just (440 * 2 ** ((m - 69) / 12))
   (Abs, [a]) -> Just (abs a)
   (Sqrt, [a]) | a >= 0 -> Just (sqrt a)
+  (Exp, [a]) -> Just (exp a)
+  (Log, [a]) | a > 0 -> Just (log a)
+  (Sin, [a]) -> Just (sin a)
+  (Cos, [a]) -> Just (cos a)
+  (Tan, [a]) -> Just (tan a)
+  (Pow, [a, b]) -> Just (a ** b) -- not finite: left to the backends, which give 0
+  (Floor, [a]) -> Just (fromInteger (floor a))
   (Gt, [a, b]) -> Just (if a > b then 1 else 0)
   (Lt, [a, b]) -> Just (if a < b then 1 else 0)
   (Equal, [a, b]) -> Just (if a == b then 1 else 0)
@@ -148,15 +173,17 @@ fold op cs = case (op, cs) of
   (Switch, [c, a, b]) -> Just (if c /= 0 then a else b)
   _ -> Nothing -- oscillators, noise, division by zero
 
--- | A loop through a @d@-sample delay, @d >= 1@; @f@ gets the delayed output.
-recTerm :: Int -> (Term -> Term) -> Term
-recTerm d f = mkRec n d body
+-- | Loops through delays of @ds@ samples, each at least 1. @f@ gets each
+-- loop's delayed value, and returns their next values, one per delay, and
+-- the results.
+recTerms :: [Int] -> ([Term] -> ([Term], [Term])) -> [Term]
+recTerms ds f = map (mkRec n (zip ds nexts)) outs
   where
-    -- Circular: n is one above every loop inside body, and finding those
-    -- never reads Hist n (Axelsson and Claessen, "Using circular programs
-    -- for higher-order syntax", ICFP 2013). recTop reads no hash.
-    body = f (Hist n)
-    n = 1 + recTop body
+    -- Circular: n is one above every loop inside, and finding those never
+    -- reads n (Axelsson and Claessen, "Using circular programs for
+    -- higher-order syntax", ICFP 2013). recTop reads no hash.
+    (nexts, outs) = f [Hist (n + i) | (i, _) <- zip [0 ..] ds]
+    n = 1 + maximum (0 : map recTop (nexts ++ outs))
 
 hasLoop :: Term -> Bool
 hasLoop t = case t of
@@ -238,6 +265,7 @@ data CS = CS
   , csOrder :: [(Int, GNode)] -- newest first
   , csLoops :: [LoopVar]
   , csNextLoop :: Int
+  , csGroups :: HMap [(Int, Int)] [Int] -- (env, loops hash) to loop variables
   }
 
 -- | Merge equal subterms and name loop variables. Each distinct subterm is
@@ -245,7 +273,7 @@ data CS = CS
 compile :: [Term] -> Graph
 compile roots = Graph (reverse (csOrder st)) (reverse (csLoops st)) outs
   where
-    (outs, st) = runSt (mapM (go []) roots) (CS Tip 0 Tip [] [] 1)
+    (outs, st) = runSt (mapM (go []) roots) (CS Tip 0 Tip [] [] 1 Tip)
     -- env: loop number to loop variable, sorted, so equal envs compare equal
     go :: [(Int, Int)] -> Term -> St CS Int
     go env t = case t of
@@ -253,13 +281,24 @@ compile roots = Graph (reverse (csOrder st)) (reverse (csLoops st)) outs
       Input i -> intern (GInput i)
       Hist n -> intern (GHist (fromMaybe (error ("Hs2Max.Lite.Expr.compile: unbound loop " ++ show n)) (lookup n env)))
       App _ op ts -> once env t (mapM (go env) ts >>= intern . GApp op)
-      Rec _ n d body -> once env t $ do
-        h <- getsC csNextLoop
-        modifyC (\s -> s {csNextLoop = h + 1})
-        -- lowerGen's loops can reuse an outer number: the inner one shadows it
-        v <- go (insert (n, h) (filter ((/= n) . fst) env)) body
-        modifyC (\s -> s {csLoops = LoopVar h d v : csLoops s})
-        pure v
+      Rec _ n ls out -> once env t $ do
+        hs <- loops env n ls
+        go (bind n hs env) out
+    -- lowerGen's loops can reuse an outer number: the inner one shadows it
+    bind n hs env = foldr insert (filter (\(k, _) -> k < n || k >= n + length hs) env) (zip [n ..] hs)
+    -- The loop variables of a group, made once for all its outputs.
+    loops env n ls = do
+      let h = hashLoops n ls
+      known <- getsC (lookupH h env . csGroups)
+      case known of
+        Just hs -> pure hs
+        Nothing -> do
+          h0 <- getsC csNextLoop
+          let hs = zipWith const [h0 ..] ls
+          modifyC (\s -> s {csNextLoop = h0 + length ls, csGroups = insertH h env hs (csGroups s)})
+          vs <- mapM (go (bind n hs env) . snd) ls
+          modifyC (\s -> s {csLoops = reverse (zipWith3 LoopVar hs (map fst ls) vs) ++ csLoops s})
+          pure hs
     once env t act = do
       let h = hashOf t
       seen <- getsC (lookupH h env . csSeen)
@@ -301,12 +340,19 @@ lowerGen = rewrite $ \op ts -> case (op, ts) of
   (Slide, _) -> slideLoop ts
   _ -> mkApp op ts
 
--- | Rewrite 'Switch', which has no MSP operator, to @selector~ 2@: control
--- 1 passes @a@, 2 passes @b@. A comparison is already 0 or 1, so it needs
--- no @!=~ 0@.
+-- | Rewrite operations MSP has no object for:
+--
+-- * 'Switch' is @selector~ 2@: control 1 passes @a@, 2 passes @b@. A
+--   comparison is already 0 or 1, so it needs no @!=~ 0@.
+-- * 'Exp' is a power of e.
+-- * 'Floor' is @trunc~@, less 1 where that rounded up.
+-- * 'SampleRate' is the samples in 1000 ms.
 lowerMSP :: [Term] -> [Term]
 lowerMSP = rewrite $ \op ts -> case (op, ts) of
   (Switch, [c, a, b]) -> mkApp Selector [mkApp Sub [Const 2, bool c], a, b]
+  (Exp, [x]) -> mkApp Pow [Const (exp 1), x]
+  (Floor, [x]) -> let t = mkApp Trunc [x] in mkApp Sub [t, mkApp Lt [x, t]]
+  (SampleRate, []) -> mkApp MsToSamps [Const 1000]
   _ -> mkApp op ts
   where
     bool c = case c of
@@ -321,7 +367,7 @@ rewrite f roots = fst (runSt (mapM go roots) Tip)
     go :: Term -> St (HMap () Term) Term
     go t = case t of
       App _ op ts -> once (f op <$> mapM go ts)
-      Rec _ n d b -> once (mkRec n d <$> go b)
+      Rec _ n ls out -> once (mkRec n <$> mapM (\(d, b) -> (,) d <$> go b) ls <*> go out)
       _ -> pure t
       where
         once act = do
@@ -335,7 +381,7 @@ rewrite f roots = fst (runSt (mapM go roots) Tip)
 
 -- | @biquad~@ as a History loop, in the simulator's order of operations.
 biquadLoop :: [Term] -> Term
-biquadLoop ts@[x, a0, a1, a2, b1, b2] = mkRec n 1 (sub' (sub' (add (add (mul a0 x) (mul a1 (dly 1 x))) (mul a2 (dly 2 x))) (mul b1 y)) (mul b2 (dly 1 y)))
+biquadLoop ts@[x, a0, a1, a2, b1, b2] = loop1 n (sub' (sub' (add (add (mul a0 x) (mul a1 (dly 1 x))) (mul a2 (dly 2 x))) (mul b1 y)) (mul b2 (dly 1 y)))
   where
     n = freshLoop ts
     y = Hist n
@@ -349,12 +395,15 @@ biquadLoop ts = error ("Hs2Max.Lite.Expr.biquadLoop: bad arity " ++ show (length
 -- It selects one slide value; summing a term per branch let a NaN in the
 -- unused one reach the output.
 slideLoop :: [Term] -> Term
-slideLoop ts@[x, up, down] = mkRec n 1 (app Add [y, app Div [d, app Max [app Switch [app Gt [d, Const 0], up, down], Const 1]]])
+slideLoop ts@[x, up, down] = loop1 n (app Add [y, app Div [d, app Max [app Switch [app Gt [d, Const 0], up, down], Const 1]]])
   where
     n = freshLoop ts
     y = Hist n
     d = app Sub [x, y]
 slideLoop ts = error ("Hs2Max.Lite.Expr.slideLoop: bad arity " ++ show (length ts))
+
+loop1 :: Int -> Term -> Term
+loop1 n b = mkRec n [(1, b)] b
 
 -- | A loop id that neither shadows a loop variable the terms read nor
 -- collides with a loop inside them.
@@ -367,7 +416,7 @@ genCode nIn (Graph nodes loops outs) =
   unlines $
     [loopDecl lv | lv <- loops]
       ++ ["Delay d" ++ show i ++ "(" ++ show (n + 1) ++ ");" | (i, GApp (Delay n) _) <- nodes]
-      ++ concat [stmt i g | (i, g@(GApp _ _)) <- nodes]
+      ++ concat [stmt i g | (i, g) <- nodes]
       ++ [loopWrite lv | lv <- loops]
       ++ ["out" ++ show k ++ " = " ++ ref v ++ ";" | (k, v) <- zip [1 :: Int ..] outs]
       -- an inlet's count comes from the code, so name every input
@@ -383,17 +432,23 @@ genCode nIn (Graph nodes loops outs) =
     loopDecl (LoopVar h d _) = "Delay h" ++ show h ++ "(" ++ show (d + 1) ++ ");"
     loopWrite (LoopVar h 1 v) = "h" ++ show h ++ " = " ++ ref v ++ ";"
     loopWrite (LoopVar h _ v) = "h" ++ show h ++ ".write(" ++ ref v ++ ");"
+    -- a History used after the loop writes, which would change it: copied first
+    copied i h = lvDelay (loopOf h) == 1 && i `elem` (outs ++ map lvValue loops)
     stmt i g = case g of
+      GHist h | copied i h -> [var i ++ " = h" ++ show h ++ ";"]
+      GApp SampleRate _ -> []
       GApp (Delay n) [x] ->
         ["d" ++ show i ++ ".write(" ++ ref x ++ ");", var i ++ " = d" ++ show i ++ ".read(" ++ show n ++ ");"]
-      _ -> [var i ++ " = " ++ rhs g ++ ";"]
+      GApp _ _ -> [var i ++ " = " ++ rhs g ++ ";"]
+      _ -> []
     var i = "v" ++ show i
     ref i = case node i of
       GConst c -> num c
       GInput k -> "in" ++ show k
       GHist h -> case lvDelay (loopOf h) of
-        1 -> "h" ++ show h
+        1 -> if copied i h then var i else "h" ++ show h
         d -> "h" ++ show h ++ ".read(" ++ show d ++ ")"
+      GApp SampleRate _ -> "samplerate"
       GApp _ _ -> var i
     rhs g = case g of
       GApp op args -> case (op, map ref args) of
@@ -421,6 +476,13 @@ genName op = case op of
   Equal -> "eq"
   Neq -> "neq"
   Switch -> "switch"
+  Exp -> "exp"
+  Log -> "ln"
+  Sin -> "sin"
+  Cos -> "cos"
+  Tan -> "tan"
+  Pow -> "pow"
+  Floor -> "floor"
   _ -> error ("Hs2Max.Lite.Expr.genName: no gen function for " ++ show op)
 
 -- | Max saves codebox text with CRLF line ends.
@@ -499,6 +561,8 @@ mspPlan op args = case (op, args) of
   (_, [(x, _)]) -> (unaryName, [], [(x, 0)])
   (Clip, [(x, _), lo, hi]) ->
     ("clip~", [fromMaybe 0 (snd lo), fromMaybe 1 (snd hi)], (x, 0) : [(j, k) | ((j, Nothing), k) <- [(lo, 1), (hi, 2)]])
+  -- the exponent is at the left inlet; the base is at the right or the argument
+  (Pow, [(a, c), (b, _)]) -> ("pow~", maybe [] pure c, (b, 0) : [(a, 1) | Nothing <- [c]])
   (_, [(a, _), (_, Just c)]) -> (binName, [c], [(a, 0)])
   (_, [(_, Just c), (b, _)])
     | op `elem` [Add, Mul, Min, Max, Equal, Neq] -> (binName, [c], [(b, 0)])
@@ -514,6 +578,12 @@ mspPlan op args = case (op, args) of
       Mtof -> "mtof~"
       Abs -> "abs~"
       Sqrt -> "sqrt~"
+      Log -> "log~"
+      Sin -> "sinx~"
+      Cos -> "cosx~"
+      Tan -> "tanx~"
+      Trunc -> "trunc~"
+      MsToSamps -> "mstosamps~"
       _ -> error ("Hs2Max.Lite.Expr.mspPlan: not unary: " ++ show op)
     binName = case op of
       Add -> "+~"

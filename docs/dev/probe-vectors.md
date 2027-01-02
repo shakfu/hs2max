@@ -65,6 +65,13 @@ one node each; its operators mean those objects.
 | `gt` `lt` `eq` `neq` | a, b | 1 or 0 | `>~` `<~` `==~` `!=~` |
 | `switch` | c, a, b | a where c is not 0, else b | (none: see `selector`) |
 | `selector` | k, x1..xn | | `selector~ n`: input int(k); 0 at k <= 0; xn above n |
+| `exp` `sin` `cos` `tan` | x | radians | `sinx~` `cosx~` `tanx~`; `exp` is a `pow~` |
+| `log` | x | `ln`; the graph keeps x at 1e-30 or more first | `log~` |
+| `pow` | a, b | a to the b, 0 where that is infinite or undefined | `pow~`, with b at the left inlet; the same rule |
+| `floor` | x | | (none: `trunc`, less 1 where that rounded up) |
+| `trunc` | x | | `trunc~` |
+| `samplerate` | (none) | | (none: `mstosamps` of 1000) |
+| `mstosamps` | x | | `mstosamps~` |
 | `cycle` | f | cos(2 pi p) for phase p, then p advances by f / sr | `cycle~` |
 | `phasor` | f | advances p by f / sr, wrapped into [0, 1), then outputs p | `phasor~`: outputs p, then advances; subtracts 1 once if p > 1, so it can output 1, and p grows without bound for f > sr |
 | `noise` | (none); `seed` names the generator | in [-1, 1] | `noise~` |

@@ -93,6 +93,16 @@ opStep op st xs = case (op, xs, st) of
   (Mtof, [m], _) -> (440 * 2 ** ((m - 69) / 12), st)
   (Abs, [a], _) -> (abs a, st)
   (Sqrt, [a], _) -> (if a < 0 then 0 else sqrt a, st)
+  (Exp, [a], _) -> (exp a, st)
+  (Log, [a], _) -> (log a, st) -- the front ends keep a above 0
+  (Sin, [a], _) -> (sin a, st)
+  (Cos, [a], _) -> (cos a, st)
+  (Tan, [a], _) -> (tan a, st)
+  (Pow, [a, b], _) -> (power a b, st)
+  (Floor, [a], _) -> (whole floor a, st)
+  (Trunc, [a], _) -> (whole truncate a, st)
+  (SampleRate, [], _) -> (sampleRate, st)
+  (MsToSamps, [a], _) -> (a * sampleRate / 1000, st)
   (Gt, [a, b], _) -> (if a > b then 1 else 0, st)
   (Lt, [a, b], _) -> (if a < b then 1 else 0, st)
   (Equal, [a, b], _) -> (if a == b then 1 else 0, st)
@@ -118,6 +128,10 @@ opStep op st xs = case (op, xs, st) of
      in (y, ISlide y)
   _ -> error ("Hs2Max.Sim.opStep: bad call " <> show (op, length xs, st))
   where
+    -- Max gives 0 where the result is infinite or undefined
+    power a b = let y = a ** b in if isNaN y || isInfinite y then 0 else y
+    whole :: (Double -> Integer) -> Double -> Double
+    whole f a = if isNaN a || isInfinite a then a else fromInteger (f a)
     advance p f
       | isNaN q || isInfinite q = 0
       | otherwise = q - fromIntegral (floor q :: Integer)
@@ -222,6 +236,7 @@ runGen n inputs0 code = do
         eval env hists bufs = \case
           GNum c -> Right c
           GVar v
+            | v == "samplerate" -> Right sampleRate
             | Just k <- T.stripPrefix "in" v, T.all isDigit k, not (T.null k) -> Right (sampleAt inputs (readInt k) t)
             | Just h <- M.lookup v hists -> Right h
             | Just x <- M.lookup v env -> Right x
@@ -255,6 +270,13 @@ genOp = \case
   "switch" -> Just Switch
   "min" -> Just Min
   "max" -> Just Max
+  "exp" -> Just Exp
+  "ln" -> Just Log
+  "sin" -> Just Sin
+  "cos" -> Just Cos
+  "tan" -> Just Tan
+  "pow" -> Just Pow
+  "floor" -> Just Floor
   _ -> Nothing
 
 parseStmt :: Text -> Either String GStmt
@@ -363,6 +385,13 @@ mspOp name = case name of
   "mtof~" -> un Mtof
   "abs~" -> un Abs
   "sqrt~" -> un Sqrt
+  "log~" -> un Log
+  "sinx~" -> un Sin
+  "cosx~" -> un Cos
+  "tanx~" -> un Tan
+  "trunc~" -> un Trunc
+  "mstosamps~" -> un MsToSamps
+  "pow~" -> bin Pow reverse -- the exponent is at the left inlet
   "sig~" -> Just (\as -> (Add, as, \inp a -> [fromMaybe (arg 0 a) (inp 0), 0]))
   "clip~" -> Just (\as -> (Clip, as, \inp a -> [fromMaybe 0 (inp 0), fromMaybe (arg 0 a) (inp 1), fromMaybe (arg 1 a) (inp 2)]))
   "delay~" -> Just (\as -> (Delay (round (arg 1 as)), as, \inp _ -> [fromMaybe 0 (inp 0)]))

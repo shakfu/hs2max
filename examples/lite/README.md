@@ -18,5 +18,6 @@ make examples-lite LITE=path/to/hs2max-lite # the same, with a release binary
 | `NoiseGate.hs` | `gt` and `switch` in MSP (`selector~ 2`), `slide` as an envelope follower |
 | `Sequencer.hs` | control objects: `trigger`, `select`, `% 2`, `makenote` into `noteout` |
 | `Additive.hs` | a harmonic bank from a Haskell list, one MSP voice per note from `mapM` |
+| `Subtractive.hs` | `Hs2Max.Lite.Dsp`: saws, filters, envelopes and a pan |
 
 `make test` compiles each with GHC; CI builds each with MicroHs.

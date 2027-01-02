@@ -22,7 +22,7 @@ const MAX_DEPTH = 400; // nested messages before "stack overflow"
 const MAX_EVENTS = 20000; // scheduled events in one process() call
 const TAU = 2 * Math.PI;
 // The objects and gen operators that match recordings in test/data; check-player.cjs keeps these equal to them.
-const MEASURED = new Set(['!-', '!-~', '!/', '!/~', '!=', '!=~', '%', '%~', '&&', '*', '*~', '+', '+~', '-', '-~', '/', '/~', '<', '<=', '<=~', '<~', '==', '==~', '>', '>=', '>=~', '>~', 'abs', 'abs~', 'atodb', 'atodb~', 'biquad~', 'clip', 'clip~', 'cos~', 'cycle~', 'dbtoa', 'dbtoa~', 'delay~', 'delta~', 'ftom', 'ftom~', 'gate~', 'gen.codebox~', 'lores~', 'maximum', 'maximum~', 'minimum', 'minimum~', 'mtof', 'mtof~', 'noise~', 'onepole~', 'phasor~', 'pow', 'pow~', 'rampsmooth~', 'sah~', 'scale', 'selector~', 'sig~', 'slide~', 'sqrt', 'sqrt~', 'tanh~', 'tapin~', 'tapout~', 'trunc~', '||']);
+const MEASURED = new Set(['!-', '!-~', '!/', '!/~', '!=', '!=~', '%', '%~', '&&', '*', '*~', '+', '+~', '-', '-~', '/', '/~', '<', '<=', '<=~', '<~', '==', '==~', '>', '>=', '>=~', '>~', 'abs', 'abs~', 'atodb', 'atodb~', 'biquad~', 'clip', 'clip~', 'cosx~', 'cos~', 'cycle~', 'dbtoa', 'dbtoa~', 'delay~', 'delta~', 'ftom', 'ftom~', 'gate~', 'gen.codebox~', 'log~', 'lores~', 'maximum', 'maximum~', 'minimum', 'minimum~', 'mstosamps~', 'mtof', 'mtof~', 'noise~', 'onepole~', 'phasor~', 'pow', 'pow~', 'rampsmooth~', 'sah~', 'scale', 'selector~', 'sig~', 'sinx~', 'slide~', 'sqrt', 'sqrt~', 'tanh~', 'tanx~', 'tapin~', 'tapout~', 'trunc~', '||']);
 // Measured, but only close: see the comment at saw~.
 const APPROXIMATE = new Set(['saw~', 'rect~', 'tri~']);
 const MEASURED_GEN = new Set(['Param', 'abs', 'acos', 'add', 'and', 'asin', 'atan', 'atan2', 'atodb', 'bool', 'ceil', 'clamp', 'clip', 'cos', 'cosh', 'cycle', 'dbtoa', 'delta', 'div', 'eq', 'exp', 'exp2', 'floor', 'fold', 'fract', 'ftom', 'gt', 'gte', 'if', 'ln', 'log', 'log10', 'log2', 'lt', 'lte', 'max', 'min', 'mix', 'mod', 'mtof', 'mul', 'neg', 'neq', 'noise', 'not', 'or', 'phasor', 'pow', 'sign', 'sin', 'sinh', 'sqrt', 'sub', 'switch', 'tan', 'tanh', 'trunc', 'wrap']);
@@ -655,12 +655,15 @@ const MAP2 = {
 };
 const MAP1 = {
   'abs~': Math.abs, 'sqrt~': v => v < 0 ? 0 : Math.sqrt(v), 'tanh~': Math.tanh, 'mtof~': mtof, 'ftom~': f => f > 0 ? ftom(f) : 0, 'dbtoa~': dbtoa, 'atodb~': atodb,
-  'cos~': v => Math.cos(TAU * v), 'trunc~': Math.trunc,
+  'cos~': v => Math.cos(TAU * v), 'sinx~': Math.sin, 'cosx~': Math.cos, 'tanx~': Math.tan, 'trunc~': Math.trunc,
 };
 for (const [n, f] of Object.entries(MAP2)) def(n, map2(f));
 for (const [n, f] of Object.entries(MAP1)) def(n, map1(f));
 // the exponent is at the left inlet, the base at the right
 def('pow~', (x, a) => { x.in = [0, numOr(a[0], 0)]; x.run = ([e, b], [o], n) => { for (let t = 0; t < n; t++) { const y = b[t] ** e[t]; o[t] = Number.isFinite(y) ? y : 0; } }; });
+// base 0 is e; an input of 0 or less gives 1e-8, as its reference page says
+def('log~', (x, a) => { x.in = [0, numOr(a[0], 0)]; x.run = ([p, b], [o], n) => { for (let t = 0; t < n; t++) o[t] = p[t] <= 0 ? 1e-8 : b[t] === 1 ? 0 : b[t] > 0 ? Math.log(p[t]) / Math.log(b[t]) : Math.log(p[t]); }; });
+def('mstosamps~', x => { x.in = [0]; x.run = ([p], [o], n) => { for (let t = 0; t < n; t++) o[t] = p[t] * x.sr / 1000; }; });
 def('sig~', (x, a) => { x.in = [numOr(a[0], 0)]; x.run = ([p], [o], n) => { for (let t = 0; t < n; t++) o[t] = p[t]; }; });
 def('clip~', (x, a) => { x.in = [0, numOr(a[0], 0), numOr(a[1], 0)]; x.run = ([p, lo, hi], [o], n) => { for (let t = 0; t < n; t++) o[t] = clip(p[t], lo[t], hi[t]); }; });
 def('selector~', (x, a) => {

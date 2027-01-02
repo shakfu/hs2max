@@ -67,7 +67,7 @@ GHC: `cabal build hs2max-lite` from the hs2max root.
 
 ## REPL
 
-`hs2max-lite` with no file starts the MicroHs REPL with `Hs2Max.Lite`, `Hs2Max.Lite.Objects as O` and `Hs2Max.Lite.Signal as S` imported. A definition entered there can be written at once:
+`hs2max-lite` with no file starts the MicroHs REPL with `Hs2Max.Lite`, `Hs2Max.Lite.Objects as O`, `Hs2Max.Lite.Signal as S` and `Hs2Max.Lite.Dsp as D` imported. A definition entered there can be written at once:
 
 ```text
 $ hs2max-lite
@@ -160,15 +160,56 @@ synth = do
 
 - `gen n f` and `msp name n f` take `n` signal inputs. `f` gets a list of `n` inputs and returns the outputs.
 
-- Operators: `+ - * /`, `abs`, `negate`, and `S.cycle`, `S.phasor`, `S.noise`, `S.tanh`, `S.clip`, `S.biquad`, `S.slide`, `S.mtof`, `S.sqrt`, `S.min`, `S.max`, `S.delay`, the comparisons `S.gt`, `S.lt`, `S.eq` (1 or 0), and `S.switch c a b` (`a` where `c` is not 0, else `b`).
+- Operators: `+ - * /`, `abs`, `negate`, and `S.cycle`, `S.phasor`, `S.noise`, `S.tanh`, `S.clip`, `S.biquad`, `S.slide`, `S.mtof`, `S.sqrt`, `S.min`, `S.max`, `S.delay`, `S.floor`, `S.samplerate`, the comparisons `S.gt`, `S.lt`, `S.eq` (1 or 0), and `S.switch c a b` (`a` where `c` is not 0, else `b`).
+
+- Prelude's `exp`, `log`, `sin`, `cos`, `tan`, `sinh`, `cosh`, `pi` and `**` work on signals, in radians. `log` keeps its input at 1e-30 or more, and `**` gives 0 where the result is infinite or undefined.
+
+- `S.feedbacks [1, 1] (\[a, b] -> ([a', b'], outs))` closes loops that read each other, one per delay. Use it for filters and oscillators with more than one state: nested `feedback` computes each state again for every other one.
 
 - `feedback` and `S.feedbackN` close a loop through a one- or n-sample delay. MSP cannot run a loop shorter than its signal vector, so `msp` rejects loops; `gen` accepts them.
 
 - Equal expressions are one signal: a reused expression becomes one box. `S.noise "a"` and `S.noise "b"` are two generators.
 
-- `build` reports a loop in `msp`, `S.feedbackN 0`, a negative `S.delay`, and `signum`.
+- `build` reports a loop in `msp`, `S.feedbackN 0`, a negative `S.delay`, `signum`, the inverse functions (`asin` to `atanh`), and an infinite or NaN constant.
 
 - `S.rawGen 1 1 "out1 = in1 * 2;"`: a codebox with hand-written code, unchecked.
+
+### DSP helpers
+
+`Hs2Max.Lite.Dsp` has envelopes, filters, a saw and a reverb, written with the operators above:
+
+```haskell
+import Hs2Max.Lite
+import qualified Hs2Max.Lite.Dsp as D
+
+bass :: Sig -> Sig -> Sig
+bass click f = D.low filtered * D.adsr 5 200 0.3 400 click
+  where filtered = D.svf (200 + D.decay 90 click * 3000) 2 (D.saw f)
+```
+
+| Helper | Result | `msp` |
+|-|-|-|
+| `D.decay ms click` | jumps up to a click, falls to 1/e of it in `ms` | yes |
+| `D.adsr a d s r gate` | rises to 1, falls to `s`, then to 0 when the gate ends | no |
+| `D.hold trig x` | `x` where `trig` is not 0, else the last value held | no |
+| `D.rising x` | 1 on the sample where `x` rises above 0 | yes |
+| `D.wrap lo hi x` | `x` moved into a range by whole steps | yes |
+| `D.saw f` | a sawtooth with less aliasing than `S.phasor f * 2 - 1` | yes |
+| `D.onePole hz x` | a lowpass, 6 dB per octave | yes |
+| `D.svf hz q x` | a filter to sweep: `D.low`, `D.band` and `D.high` of the result | no |
+| `D.lowpass hz q x`, `D.highpass`, `D.bandpass`, `D.notch` | [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/) filters | yes |
+| `D.peak hz q db x` | raises or lowers a band | yes |
+| `D.pan p x` | left and right with equal power; `p` from 0 to 1 | yes |
+| `D.fdn delays ms hz x` | a reverb: one output per delay line, 60 dB down after `ms` | no |
+| `D.feedback2` | `S.feedbacks [1, 1]` with pairs | no |
+
+- Times are in ms, and frequencies in Hz. Both can be signals, and hold at any sample rate.
+
+- `lowpass`, `highpass`, `bandpass`, `notch` and `peak` are the exception: each is one `biquad~` in MSP, so its frequency is a number, and right at 48 kHz only. Use `svf` in `gen`.
+
+- In `msp`, `decay` and `onePole` take about 7 boxes each, which compute the coefficient from the sample rate.
+
+- hs2max has the same helpers in `Hs2Max.Dsp`.
 
 A list pattern such as `\[f] ->` fails at run time when `n` does not match it. GHC warns about it under `-Wall` (`-Wincomplete-uni-patterns`).
 
@@ -256,7 +297,7 @@ The player knows these objects. It lists any other box in the patch by name, and
 | Control | `loadbang` `loadmess` `metro` `delay` `random` `drunk` `counter` `trigger` `select` `route` `gate` `switch` `pack` `pak` `unpack` `int` `float` `change` `split` `togedge` `prepend` `append` `line` `makenote` `zl.lookup` `print` `send` `receive` |
 | Math | `+` `-` `*` `/` `%` `!-` `!/` `==` `!=` `<` `>` `<=` `>=` `&&` `\|\|` `minimum` `maximum` `abs` `sqrt` `pow` `mtof` `ftom` `dbtoa` `atodb` `clip` `scale` |
 | Signal sources | `cycle~` `phasor~` `saw~` `rect~` `tri~` `noise~` `pink~` `click~` `line~` `sig~` |
-| Signal math | `+~` `-~` `*~` `/~` `%~` `!-~` `!/~` `>~` `<~` `==~` `!=~` `>=~` `<=~` `minimum~` `maximum~` `abs~` `sqrt~` `pow~` `tanh~` `cos~` `trunc~` `mtof~` `ftom~` `dbtoa~` `atodb~` `clip~` `selector~` `gate~` |
+| Signal math | `+~` `-~` `*~` `/~` `%~` `!-~` `!/~` `>~` `<~` `==~` `!=~` `>=~` `<=~` `minimum~` `maximum~` `abs~` `sqrt~` `pow~` `tanh~` `cos~` `sinx~` `cosx~` `tanx~` `log~` `mstosamps~` `trunc~` `mtof~` `ftom~` `dbtoa~` `atodb~` `clip~` `selector~` `gate~` |
 | Signal memory | `delay~` `tapin~` `tapout~` `biquad~` `onepole~` `lores~` `slide~` `rampsmooth~` `delta~` `sah~` `snapshot~` |
 | Output, gen | `dac~` `ezdac~` (channels 1 and 2), `gen.codebox~`, and `p` subpatchers |
 

@@ -30,7 +30,7 @@ function talk(text, outlets, sends, ms = 0) {
 // ---- Max recordings
 
 const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, '../../test/data/probe-vectors.json'), 'utf8'));
-const MSP = { add: '+~', sub: '-~', mul: '*~', div: '/~', min: 'minimum~', max: 'maximum~', tanh: 'tanh~', abs: 'abs~', sqrt: 'sqrt~', mtof: 'mtof~', clip: 'clip~', gt: '>~', lt: '<~', eq: '==~', neq: '!=~', selector: 'selector~', cycle: 'cycle~', phasor: 'phasor~', noise: 'noise~', delay: 'delay~', biquad: 'biquad~', slide: 'slide~' };
+const MSP = { add: '+~', sub: '-~', mul: '*~', div: '/~', min: 'minimum~', max: 'maximum~', tanh: 'tanh~', abs: 'abs~', sqrt: 'sqrt~', mtof: 'mtof~', clip: 'clip~', gt: '>~', lt: '<~', eq: '==~', neq: '!=~', selector: 'selector~', cycle: 'cycle~', phasor: 'phasor~', noise: 'noise~', delay: 'delay~', biquad: 'biquad~', slide: 'slide~', log: 'log~', sin: 'sinx~', cos: 'cosx~', tan: 'tanx~', pow: 'pow~', trunc: 'trunc~', mstosamps: 'mstosamps~' };
 // The recorded inputs, and a tap that keeps every sample: dac~ would clip.
 let taped = [];
 const measured = new Set(['gen.codebox~']), measuredGen = new Set();
@@ -50,6 +50,7 @@ for (const ch of vectors.channels) {
       const id = src[g.id] = g.op === 'input' ? 'in' + g.index : 'n' + g.id;
       if (g.op === 'input') continue;
       // constant minus or over signal is !-~ or !/~ in the recorded patch, with the inlets reversed
+      if (g.op === 'pow') { boxes.push([id, MSP.pow]); cords.push([src[g.args[1]], `${id}:0`], [src[g.args[0]], `${id}:1`]); continue; } // the exponent is at the left
       const reversed = (g.op === 'sub' || g.op === 'div') && isConst(ch, g.args[0]) && !isConst(ch, g.args[1]);
       if (reversed) { boxes.push([id, '!' + MSP[g.op]]); cords.push([src[g.args[1]], `${id}:0`], [src[g.args[0]], `${id}:1`]); continue; }
       boxes.push([id, g.op === 'const' ? `sig~ ${g.value}` : MSP[g.op] + (g.op === 'delay' ? ` ${g.samples} ${g.samples}` : g.op === 'selector' ? ` ${g.args.length - 1}` : '')]);
@@ -250,6 +251,11 @@ same('fan-out runs right to left, then bottom to top', (() => {
 }
 const throws = (name, f, re) => { let msg = 'nothing thrown'; try { f(); } catch (e) { msg = e.message; } check(name, re.test(msg), msg); };
 throws('a signal loop is refused', () => engine([['a', '+~'], ['b', '*~ 0.5']], [['a', 'b'], ['b', 'a']]), /signal loop: \+~ to \*~ to \+~/);
+
+{
+  const at = (x, o) => +render(engine([['s', `sig~ ${x}`], ['x', o], ['d', 'dac~ 1']], [['s', 'x'], ['x', 'd']]), 128)[0][9].toFixed(4);
+  same('sinx~, cosx~, tanx~, log~ and mstosamps~', [at(0.25, 'sinx~'), at(0.25, 'cosx~'), at(0.25, 'tanx~'), at(1.5, 'log~'), at(1.5, 'log~ 2'), at(0, 'log~'), at(0.01, 'mstosamps~')], [0.2474, 0.9689, 0.2553, 0.4055, 0.585, 0, 0.48]);
+}
 
 // ---- gen code written by hand
 

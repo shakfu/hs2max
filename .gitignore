@@ -29,3 +29,9 @@ cabal.project.local~
 
 # MicroHs compile cache (mhs -C)
 .mhscache
+
+# agentics
+.claude
+CLAUDE.md
+AGENTS.md
+REVIEW.md

@@ -112,7 +112,26 @@ probes =
   , Probe "phasorNegative" "phasor at -sr/4 ramps down within [0, 1]" (Both (\(_, f, _) -> S.phasor (f * (-1)))) Exact
   , Probe "phasorSr" "phasor at exactly sr (a phase step of 1)" (Both (\(_, f, _) -> S.phasor (f * 4))) Exact
   , Probe "phasorAboveSr" "phasor at 1.5 sr (a phase step above 1)" (Both (\(_, f, _) -> S.phasor (f * 6))) Exact
+  , Probe "exp" "exp, as pow~ with base e in MSP" (Both (\(_, _, r) -> exp (r * 0.25))) Exact
+  , Probe "log" "ln and log~ above 0; the input is kept at 1e-30 or more" (Both (\(_, _, r) -> log r)) Exact
+  , Probe "sin" "sin and sinx~ take radians" (Both (\(_, _, r) -> sin r)) Exact
+  , Probe "cos" "cos and cosx~ take radians" (Both (\(_, _, r) -> cos r)) Exact
+  , Probe "tan" "tan and tanx~ take radians" (Both (\(_, _, r) -> tan (r * 0.25))) Exact
+  , Probe "powSignals" "pow(base, exponent), and pow~ with the exponent on the left" (Both (\(_, _, r) -> (r + 5) ** (r * 0.1))) Exact
+  , Probe "powBase" "a constant base" (Both (\(_, _, r) -> 2 ** (r * 0.25))) Exact
+  , Probe "powExponent" "a constant exponent; 0 where the result is undefined" (Both (\(_, _, r) -> r ** 1.5)) Exact
+  , Probe "floor" "floor, as trunc~ less 1 where that rounded up" (Both (\(_, _, r) -> S.floor r)) Exact
+  , Probe "samplerate" "samplerate, as mstosamps~ of 1000 ms in MSP" (Both (\(_, f, _) -> f * 4 / S.samplerate)) Exact
+  , Probe "coupledLoops" "two History loops and a Delay loop that read each other" (GenOnly coupled) Exact
   ]
+
+-- | Loops of 1, 1 and 3 samples that read each other.
+coupled :: Ins 'Loop -> Sig 'Loop 'Signal
+coupled (i, _, _) = head (S.feedbacks [1, 1, 3] step)
+  where
+    step = \case
+      [a, b, c] -> let { a' = i + a * 0.5 - b * 0.25; b' = a * 0.75 + c * 0.125 } in ([a', b', a' + b], [a' - b'])
+      _ -> error "three loops"
 
 -- | Three outputs that differ from the first sample on.
 threeOuts :: Ins l -> HL (Sig l) '[ 'Signal, 'Signal, 'Signal]
@@ -262,6 +281,16 @@ graphJson (Graph nodes loops outs) =
       Neq -> "neq"
       Switch -> "switch"
       Selector -> "selector"
+      Exp -> "exp"
+      Log -> "log"
+      Sin -> "sin"
+      Cos -> "cos"
+      Tan -> "tan"
+      Pow -> "pow"
+      Floor -> "floor"
+      Trunc -> "trunc"
+      SampleRate -> "samplerate"
+      MsToSamps -> "mstosamps"
 
 single :: (Ins l -> Sig l 'Signal) -> Ins l -> HL (Sig l) '[ 'Signal]
 single f x = f x :& HNil
